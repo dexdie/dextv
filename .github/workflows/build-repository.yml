@@ -72,10 +72,16 @@ jobs:
                   "xxxhdpi": 640,
               }
               _png_icon_re = re.compile(
-                  r"^res/(?:mipmap|drawable)-"
-                  r"(ldpi|mdpi|tvdpi|hdpi|xhdpi|xxhdpi|xxxhdpi)"
-                  r"(?:-v[0-9]+)?/([^/]+)\.png$"
+                  r"^res/(?:mipmap|drawable)(?:-([^/]+))?/([^/]+)\.png$"
               )
+
+              def _dextv_density(qualifiers):
+                  if not qualifiers:
+                      return 160
+                  for part in qualifiers.split("-"):
+                      if part in _density_values:
+                          return _density_values[part]
+                  return 160
 
               def _dextv_scan_apk(apk_file, *args, **kwargs):
                   apk = _original_scan_apk(apk_file, *args, **kwargs)
@@ -92,7 +98,8 @@ jobs:
                           match = _png_icon_re.match(name)
                           if not match:
                               continue
-                          density = _density_values[match.group(1)]
+                          qualifiers = match.group(1) or ""
+                          density = _dextv_density(qualifiers)
                           stem = match.group(2).lower()
                           priority = (
                               0 if stem == "ic_launcher" else
@@ -121,7 +128,7 @@ jobs:
                       )
                   else:
                       logging.warning(
-                          "DexTV: no density PNG resources found for %s",
+                          "DexTV: no PNG resources found in res/mipmap* or res/drawable* for %s",
                           apk.get("packageName", apk_file)
                       )
                   return apk
