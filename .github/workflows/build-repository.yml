@@ -526,7 +526,7 @@ jobs:
           icon["name"] = "/icons/com.cricfytv.sports.55.png"
           icon["sha256"] = hashlib.sha256(output.read_bytes()).hexdigest()
           icon["size"] = output.stat().st_size
-          index_path.write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")) + "\\n", encoding="utf-8")
+          index_path.write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
 
           check = Image.open(output)
           print(f"CRICFy full-resolution icon: {check.width}x{check.height}, {output.stat().st_size} bytes")
