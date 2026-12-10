@@ -432,6 +432,9 @@ jobs:
           from pathlib import Path
           from PIL import Image, ImageOps
 
+          # Accept the known 4096x4096 launcher artwork; reject anything larger below.
+          Image.MAX_IMAGE_PIXELS = None
+
           repo = Path("repo")
           index_path = repo / "index-v2.json"
           index = json.loads(index_path.read_text(encoding="utf-8"))
