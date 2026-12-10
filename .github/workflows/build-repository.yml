@@ -354,9 +354,9 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y apktool
+          curl -fsSL https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar -o "$RUNNER_TEMP/apktool.jar"
           APK=$(find repo -maxdepth 1 -type f -iname '*CRICFy*.apk' -print -quit)
-          apktool d -f -s -o "$RUNNER_TEMP/cricfy-decoded" "$APK"
+          java -jar "$RUNNER_TEMP/apktool.jar" d -f -s -o "$RUNNER_TEMP/cricfy-decoded" "$APK"
           echo "=== Manifest icon declaration ==="
           grep -n -E 'application|android:icon' "$RUNNER_TEMP/cricfy-decoded/AndroidManifest.xml" | head -n 30 || true
           echo "=== Decoded XML resources referencing icon/layers/foreground/background ==="
