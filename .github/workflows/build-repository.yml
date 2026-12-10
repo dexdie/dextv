@@ -132,3 +132,46 @@ jobs:
       - name: Publish GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Verify published repository files
+        run: |
+          set -euo pipefail
+          mkdir -p downloaded
+          for file in entry.jar index.jar index-v1.jar index-v2.json; do
+            for attempt in 1 2 3 4 5; do
+              if curl --fail --silent --show-error --location "https://dexdie.github.io/dextv/repo/$file" -o "downloaded/$file"; then
+                break
+              fi
+              if [ "$attempt" -eq 5 ]; then
+                echo "::error::Could not download published $file"
+                exit 1
+              fi
+              sleep 10
+            done
+            echo "Downloaded $file: $(wc -c < "downloaded/$file") bytes"
+          done
+          python - <<'PY'
+          import json
+          import zipfile
+          from pathlib import Path
+
+          expected = {
+              "entry.jar": "entry.json",
+              "index.jar": "index.xml",
+              "index-v1.jar": "index-v1.json",
+          }
+          for filename, member in expected.items():
+              path = Path("downloaded") / filename
+              if not zipfile.is_zipfile(path):
+                  raise SystemExit(f"Published file is not a ZIP/JAR: {filename}")
+              with zipfile.ZipFile(path) as archive:
+                  bad = archive.testzip()
+                  if bad:
+                      raise SystemExit(f"Corrupt member in published {filename}: {bad}")
+                  if member not in archive.namelist():
+                      raise SystemExit(f"Missing {member} in published {filename}")
+              print(f"OK: published {filename}")
+          with open("downloaded/index-v2.json", encoding="utf-8") as f:
+              json.load(f)
+          print("OK: published index-v2.json")
+          PY
