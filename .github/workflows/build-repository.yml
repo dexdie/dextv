@@ -51,7 +51,7 @@ jobs:
           from PIL import Image
           # Allow exactly 4096x4096 pixels; keep Pillow's decompression-bomb
           # protection enabled for anything larger.
-          Image.MAX_IMAGE_PIXELS = 16_777_216
+          Image.MAX_IMAGE_PIXELS = 16_777_217
           PY
           echo "PYTHONPATH=$RUNNER_TEMP/dextv-python${PYTHONPATH:+:$PYTHONPATH}" >> "$GITHUB_ENV"
 
@@ -157,10 +157,10 @@ jobs:
               versions = app.get("versions", {}) if isinstance(app, dict) else {}
               labels = []
               if isinstance(versions, dict):
-                  for version_code, version in sorted(versions.items(), key=lambda item: int(item[0])):
+                  for version_id, version in sorted(versions.items()):
                       manifest = version.get("manifest", {}) if isinstance(version, dict) else {}
                       version_name = manifest.get("versionName", version.get("versionName", "?"))
-                      code = manifest.get("versionCode", version_code)
+                      code = manifest.get("versionCode", version_id)
                       labels.append(f"{version_name} (code {code})")
               elif isinstance(versions, list):
                   for version in versions:
