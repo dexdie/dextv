@@ -350,35 +350,37 @@ jobs:
             "$AAPT" dump resources "$CRICFY" 2>&1 | grep -A 28 -B 4 -E "ad/ad.xml|ad\.xml|icon" | head -n 180 || true
           fi
 
-      - name: Decode CRICFy resources to identify launcher icon
+      - name: Inspect CRICFy resources with Androguard
         run: |
           set -euo pipefail
-          sudo apt-get update -qq
-          curl -fsSL https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar -o "$RUNNER_TEMP/apktool.jar"
+          python -m pip install --upgrade androguard
           APK=$(find repo -maxdepth 1 -type f -iname '*CRICFy*.apk' -print -quit)
-          java -jar "$RUNNER_TEMP/apktool.jar" d -f -s -o "$RUNNER_TEMP/cricfy-decoded" "$APK"
-          echo "=== Manifest icon declaration ==="
-          grep -n -E 'application|android:icon' "$RUNNER_TEMP/cricfy-decoded/AndroidManifest.xml" | head -n 30 || true
-          echo "=== Decoded XML resources referencing icon/layers/foreground/background ==="
-          grep -RniE 'adaptive-icon|foreground|background|<layer-list|<item|@drawable|@mipmap' "$RUNNER_TEMP/cricfy-decoded/res" --include='*.xml' | head -n 240 || true
-          echo "=== Decoded resource file inventory ==="
-          find "$RUNNER_TEMP/cricfy-decoded/res" -type f | sort | head -n 500
-          echo "=== Image dimensions and large candidate list ==="
-          python - "$RUNNER_TEMP/cricfy-decoded/res" <<'PY'
-          import sys
-          from pathlib import Path
-          from PIL import Image
-          root = Path(sys.argv[1])
-          for p in root.rglob("*"):
-              if p.suffix.lower() not in {".png", ".webp", ".jpg", ".jpeg"}:
-                  continue
-              try:
-                  with Image.open(p) as im:
-                      w, h = im.size
-                      if w >= 96 or h >= 96:
-                          print(f"{w}x{h} {p.relative_to(root)}")
-              except Exception:
-                  pass
+          python - "$APK" <<'PY'
+          import sys, inspect
+          from androguard.core.apk import APK
+          apk = APK(sys.argv[1])
+          print("=== Manifest launcher icon ===")
+          print("package:", apk.get_package())
+          print("icon:", apk.get_app_icon())
+          icon = apk.get_app_icon()
+          if icon:
+              data = apk.get_file(icon)
+              print("icon resource:", icon, "bytes:", len(data) if data else None)
+              if data:
+                  out = "/tmp/cricfy-launcher-icon"
+                  open(out, "wb").write(data)
+                  print("extracted:", out)
+          print("=== Android resource parser methods ===")
+          resources = apk.get_android_resources()
+          print([x for x in dir(resources) if "res" in x.lower() or "config" in x.lower() or "file" in x.lower()])
+          print("=== Icon-like resource names ===")
+          for method_name in ("get_resolved_res_configs", "get_resolved_res_configs"):
+              method = getattr(resources, method_name, None)
+              if method:
+                  try:
+                      print(method_name, inspect.signature(method))
+                  except Exception as e:
+                      print(method_name, e)
           PY
 
       - name: Repair invalid APK signatures
