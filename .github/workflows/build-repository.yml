@@ -102,6 +102,34 @@ jobs:
             fi
           done < <(find repo -maxdepth 1 -type f -iname '*.apk' -print0 | sort -z)
 
+      - name: Repair invalid APK signatures
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          APKSIGNER=$(find /usr/local/lib/android/sdk/build-tools -type f -name apksigner 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner non trovato nell'Android SDK"
+            exit 1
+          fi
+          while IFS= read -r -d '' apk; do
+            echo "--- Verifica firma: $(basename "$apk") ---"
+            if "$APKSIGNER" verify "$apk" >/dev/null 2>&1; then
+              echo "Firma valida: lasciato invariato"
+            else
+              echo "::warning::Firma non valida: rifirmo $(basename "$apk") con la chiave DexTV"
+              "$APKSIGNER" sign \
+                --ks keystore.jks \
+                --ks-type JKS \
+                --ks-key-alias dextv \
+                --ks-pass env:KEYSTORE_PASSWORD \
+                --key-pass env:KEYSTORE_PASSWORD \
+                "$apk"
+              "$APKSIGNER" verify --verbose "$apk"
+              echo "Firma DexTV applicata e verificata"
+            fi
+          done < <(find repo -maxdepth 1 -type f -iname '*.apk' -print0 | sort -z)
+
       - name: Generate signed F-Droid indexes
         run: fdroid update --create-metadata
 
