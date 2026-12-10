@@ -499,6 +499,40 @@ jobs:
       - name: Generate signed F-Droid indexes
         run: fdroid update --create-metadata
 
+      - name: Publish full-resolution CRICFy icon
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib
+          import io
+          import json
+          import zipfile
+          from pathlib import Path
+          from PIL import Image
+
+          apk = next(Path("repo").glob("*CRICFy*.apk"))
+          with zipfile.ZipFile(apk) as archive:
+              source = archive.read("res/dextv_launcher.png")
+          image = Image.open(io.BytesIO(source)).convert("RGBA")
+          if image.width < 192 or image.height < 192:
+              raise SystemExit(f"CRICFy source icon unexpectedly small: {image.size}")
+          output = Path("repo/icons/com.cricfytv.sports.55.png")
+          output.parent.mkdir(parents=True, exist_ok=True)
+          image.save(output, format="PNG", optimize=True)
+
+          index_path = Path("repo/index-v2.json")
+          index = json.loads(index_path.read_text(encoding="utf-8"))
+          icon = index["packages"]["com.cricfytv.sports"]["metadata"]["icon"]["en-US"]
+          icon["name"] = "/icons/com.cricfytv.sports.55.png"
+          icon["sha256"] = hashlib.sha256(output.read_bytes()).hexdigest()
+          icon["size"] = output.stat().st_size
+          index_path.write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")) + "\\n", encoding="utf-8")
+
+          check = Image.open(output)
+          print(f"CRICFy full-resolution icon: {check.width}x{check.height}, {output.stat().st_size} bytes")
+          print(f"Updated index-v2 icon hash: {icon['sha256']}")
+          PY
+
       - name: Report indexed applications
         run: |
           python - <<'PY'
