@@ -44,6 +44,15 @@ jobs:
       - name: Install fdroidserver
         run: python -m pip install --upgrade fdroidserver
 
+      - name: Verify DexTV XML icon fallback patch
+        run: |
+          python - <<'PY'
+          from fdroidserver import update
+          if not getattr(update.extract_apk_icons, "_dextv_xml_fallback", False):
+              raise SystemExit("DexTV XML icon fallback patch was not loaded")
+          print("OK: DexTV XML icon fallback patch loaded")
+          PY
+
       - name: Allow exact 4096x4096 app icons
         run: |
           set -euo pipefail
@@ -73,7 +82,7 @@ jobs:
               _png_icon_re = re.compile(
                   r"^res/(?:mipmap|drawable)-"
                   r"(ldpi|mdpi|tvdpi|hdpi|xhdpi|xxhdpi|xxxhdpi)"
-                  r"(?:-v[0-9]+)?/([^/]+)\\.png$"
+                  r"(?:-v[0-9]+)?/([^/]+)\.png$"
               )
 
               def _dextv_extract_apk_icons(icon_filename, apk, apkzip, repo_dir):
