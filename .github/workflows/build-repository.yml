@@ -363,6 +363,20 @@ jobs:
           apk = APK(apk_path)
           icon = apk.get_app_icon()
           print("PACKAGE:", apk.get_package(), "MANIFEST ICON:", icon)
+          arsc = apk.get_android_resources()
+          for resource_id in (0x7F0600C7, 0x7F100001):
+              print(f"=== RESOURCE {resource_id:#010x} ===")
+              for method_name in ("get_resolved_res_configs", "get_res_configs"):
+                  method = getattr(arsc, method_name, None)
+                  if method:
+                      try:
+                          print(method_name, repr(method(resource_id)))
+                      except Exception as exc:
+                          print(method_name, "ERROR", repr(exc))
+              try:
+                  print("RESOURCE NAME:", arsc.get_resource_xml_name(resource_id))
+              except Exception as exc:
+                  print("RESOURCE NAME ERROR:", repr(exc))
           with zipfile.ZipFile(apk_path) as z:
               print("ICON FILE EXISTS:", icon in z.namelist())
               data = z.read(icon) if icon in z.namelist() else apk.get_file(icon)
