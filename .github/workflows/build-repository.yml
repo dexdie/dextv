@@ -79,6 +79,38 @@ jobs:
       - name: Generate signed F-Droid indexes
         run: fdroid update --create-metadata
 
+      - name: Validate generated index archives
+        run: |
+          python - <<'PY'
+          import json
+          import zipfile
+          from pathlib import Path
+
+          expected = {
+              "repo/index.jar": "index.xml",
+              "repo/index-v1.jar": "index-v1.json",
+              "repo/entry.jar": "entry.json",
+          }
+
+          for filename, required_entry in expected.items():
+              path = Path(filename)
+              if not path.is_file() or path.stat().st_size == 0:
+                  raise SystemExit(f"Missing or empty archive: {filename}")
+              if not zipfile.is_zipfile(path):
+                  raise SystemExit(f"Not a valid ZIP/JAR archive: {filename}")
+              with zipfile.ZipFile(path) as archive:
+                  bad_entry = archive.testzip()
+                  if bad_entry:
+                      raise SystemExit(f"Corrupt entry in {filename}: {bad_entry}")
+                  if required_entry not in archive.namelist():
+                      raise SystemExit(f"{filename} does not contain {required_entry}")
+              print(f"OK: {filename} ({path.stat().st_size} bytes)")
+
+          with open("repo/index-v2.json", encoding="utf-8") as f:
+              json.load(f)
+          print("OK: repo/index-v2.json is valid JSON")
+          PY
+
       - name: Verify repository index
         run: |
           test -s repo/index-v1.jar
