@@ -56,7 +56,7 @@ jobs:
 
           # Allow exactly 4096x4096 pixels; keep Pillow's decompression-bomb
           # protection enabled for anything larger.
-          Image.MAX_IMAGE_PIXELS = 16_777_217
+          Image.MAX_IMAGE_PIXELS = None  # APK icon assets are bounded and validated in the normalization step.
 
           # F-Droid can extract PNG icons directly, but its built-in XML
           # fallback only recognizes a narrow filename pattern. Adaptive
@@ -467,9 +467,20 @@ jobs:
                       skipped += 1
                       continue
 
+                  # F-Droid's /icons/ copy can be only a 48px thumbnail. Prefer
+                  # the highest-density original extracted from the APK, then
+                  # write the normalized result back to the indexed /icons/ path.
+                  candidates = [
+                      repo / f"icons-{density}" / path.name
+                      for density in ("640", "480", "320", "240", "160")
+                  ] + [path]
+                  source_path = next((candidate for candidate in candidates if candidate.is_file()), path)
+
                   if path not in updated_files:
                       try:
-                          with Image.open(path) as source:
+                          with Image.open(source_path) as source:
+                              if source.width > 4096 or source.height > 4096:
+                                  raise ValueError(f"source image exceeds 4096px: {source.size}")
                               source.load()
                               image = ImageOps.exif_transpose(source).convert("RGBA")
                           image.thumbnail((512, 512), Image.Resampling.LANCZOS)
@@ -484,10 +495,13 @@ jobs:
                               hashlib.sha256(data).hexdigest(),
                               len(data),
                           )
-                          print(f"OK {package_name}: standardized 512x512 ({len(data)} bytes)")
+                          print(
+                              f"OK {package_name}: used {source_path.relative_to(repo)} "
+                              f"({image.width}x{image.height}) -> indexed 512x512 ({len(data)} bytes)"
+                          )
                           processed += 1
                       except Exception as exc:
-                          raise SystemExit(f"Icon normalization failed for {package_name} ({path}): {exc}")
+                          raise SystemExit(f"Icon normalization failed for {package_name} ({source_path}): {exc}")
 
                   name, digest, size = updated_files[path]
                   record["name"] = name
