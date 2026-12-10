@@ -95,7 +95,27 @@ jobs:
                           if item[1] == xml_stem
                           or re.fullmatch(re.escape(xml_stem) + r"_[0-9]+dp", item[1])
                       ]
+
+                      # Some APKs (including CRICFy TV) point to a wrapper
+                      # XML such as ad/ad.xml, while the actual launcher PNG
+                      # resources are named ic_launcher in mipmap folders.
+                      # If the XML name has no PNG counterpart, use the
+                      # conventional launcher icon rather than leaving the
+                      # repository entry without any icon.
                       if not matching:
+                          preferred = [
+                              item for item in candidates
+                              if item[1].lower() in {
+                                  "ic_launcher", "ic_launcher_round",
+                                  "launcher", "icon"
+                              }
+                          ]
+                          matching = preferred or candidates
+                      if not matching:
+                          logging.warning(
+                              "DexTV: no PNG fallback found for XML icon %s",
+                              icon_src
+                          )
                           continue
                       try:
                           target_density = int(density)
@@ -103,7 +123,11 @@ jobs:
                           target_density = 160
                       chosen = min(
                           matching,
-                          key=lambda item: (abs(item[0] - target_density), -item[0])
+                          key=lambda item: (
+                              0 if item[1].lower() == "ic_launcher" else 1,
+                              abs(item[0] - target_density),
+                              -item[0]
+                          )
                       )
                       apk["icons_src"][density] = chosen[2]
                       logging.info(
