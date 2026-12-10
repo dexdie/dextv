@@ -51,6 +51,7 @@ jobs:
           cat > "$RUNNER_TEMP/dextv-python/sitecustomize.py" <<'PY'
           import logging
           import re
+          import zipfile
           from PIL import Image
 
           # Allow exactly 4096x4096 pixels; keep Pillow's decompression-bomb
@@ -106,7 +107,6 @@ jobs:
                   # only when aapt cannot provide any bitmap path.
                   import glob
                   import subprocess
-                  import zipfile
                   aapt_candidates = sorted(
                       glob.glob("/usr/local/lib/android/sdk/build-tools/*/aapt")
                   )
