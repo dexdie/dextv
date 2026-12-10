@@ -49,10 +49,78 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/dextv-python"
           cat > "$RUNNER_TEMP/dextv-python/sitecustomize.py" <<'PY'
+          import logging
+          import re
           from PIL import Image
+
           # Allow exactly 4096x4096 pixels; keep Pillow's decompression-bomb
           # protection enabled for anything larger.
           Image.MAX_IMAGE_PIXELS = 16_777_217
+
+          # F-Droid can extract PNG icons directly, but its built-in XML
+          # fallback only recognizes a narrow filename pattern. Adaptive
+          # launcher XML commonly points to mipmap-anydpi-v26/ic_launcher.xml
+          # while legacy PNGs are stored in density-specific mipmap folders.
+          try:
+              from fdroidserver import update as _fdroid_update
+
+              _original_extract_apk_icons = _fdroid_update.extract_apk_icons
+              _density_values = {
+                  "ldpi": 120, "mdpi": 160, "tvdpi": 213,
+                  "hdpi": 240, "xhdpi": 320, "xxhdpi": 480,
+                  "xxxhdpi": 640,
+              }
+              _png_icon_re = re.compile(
+                  r"^res/(?:mipmap|drawable)-"
+                  r"(ldpi|mdpi|tvdpi|hdpi|xhdpi|xxhdpi|xxxhdpi)"
+                  r"(?:-v[0-9]+)?/([^/]+)\\.png$"
+              )
+
+              def _dextv_extract_apk_icons(icon_filename, apk, apkzip, repo_dir):
+                  names = apkzip.namelist()
+                  candidates = []
+                  for name in names:
+                      match = _png_icon_re.match(name)
+                      if match:
+                          candidates.append(
+                              (_density_values[match.group(1)], match.group(2), name)
+                          )
+
+                  for density, icon_src in list(apk.get("icons_src", {}).items()):
+                      if not str(icon_src).lower().endswith(".xml"):
+                          continue
+                      xml_stem = icon_src.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+                      matching = [
+                          item for item in candidates
+                          if item[1] == xml_stem
+                          or re.fullmatch(re.escape(xml_stem) + r"_[0-9]+dp", item[1])
+                      ]
+                      if not matching:
+                          continue
+                      try:
+                          target_density = int(density)
+                      except (TypeError, ValueError):
+                          target_density = 160
+                      chosen = min(
+                          matching,
+                          key=lambda item: (abs(item[0] - target_density), -item[0])
+                      )
+                      apk["icons_src"][density] = chosen[2]
+                      logging.info(
+                          "DexTV: XML icon %s uses PNG fallback %s for density %s",
+                          icon_src, chosen[2], density
+                      )
+
+                  return _original_extract_apk_icons(
+                      icon_filename, apk, apkzip, repo_dir
+                  )
+
+              _dextv_extract_apk_icons._dextv_xml_fallback = True
+              _fdroid_update.extract_apk_icons = _dextv_extract_apk_icons
+          except ModuleNotFoundError:
+              # sitecustomize.py is also loaded by Python before fdroidserver
+              # is installed. The workflow verifies the patch after install.
+              pass
           PY
           echo "PYTHONPATH=$RUNNER_TEMP/dextv-python${PYTHONPATH:+:$PYTHONPATH}" >> "$GITHUB_ENV"
 
