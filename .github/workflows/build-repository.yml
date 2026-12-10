@@ -86,6 +86,20 @@ jobs:
               def _dextv_scan_apk(apk_file, *args, **kwargs):
                   apk = _original_scan_apk(apk_file, *args, **kwargs)
 
+                  # CRICFy: use the exact foreground drawable resolved from
+                  # its adaptive-icon resource table, rendered into a PNG
+                  # by the dedicated workflow step below.
+                  if apk.get("packageName") == "com.cricfytv.sports":
+                      with zipfile.ZipFile(apk_file) as zf:
+                          if "res/dextv_launcher.png" in zf.namelist():
+                              apk["icons_src"] = {
+                                  density: "res/dextv_launcher.png"
+                                  for density in ("65534", "640", "480", "320", "240", "160", "120")
+                              }
+                              logging.info("DexTV: CRICFy exact adaptive icon PNG selected")
+                              return apk
+                      logging.warning("DexTV: CRICFy exact adaptive icon PNG is missing")
+
                   # Prefer Android's own resource resolver (aapt): it resolves
                   # adaptive/wrapper XML launcher declarations to the actual
                   # density-specific bitmap files. Keep the existing XML map
@@ -394,6 +408,47 @@ jobs:
                       info=z.getinfo(n)
                       print(n, info.file_size)
           PY
+      - name: Render exact CRICFy adaptive launcher icon
+        run: |
+          set -euo pipefail
+          APK=$(find repo -maxdepth 1 -type f -iname '*CRICFy*.apk' -print -quit)
+          python - "$APK" <<'PY'
+          import sys, zipfile, io, shutil, tempfile, os
+          from pathlib import Path
+          from PIL import Image
+          from androguard.core.apk import APK
+          apk_path = Path(sys.argv[1])
+          parsed = APK(str(apk_path))
+          resources = parsed.get_android_resources()
+          configs = resources.get_resolved_res_configs(0x7F100001)
+          candidates = []
+          for config, value in configs:
+              if isinstance(value, str) and value.lower().endswith((".webp", ".png")):
+                  candidates.append((str(config), value))
+          if not candidates:
+              raise SystemExit("No bitmap found for exact ic_launcher_foreground resource")
+          # Use the highest-density drawable resolved by Android.
+          source = candidates[-1][1]
+          with zipfile.ZipFile(apk_path, "r") as zin:
+              if source not in zin.namelist():
+                  raise SystemExit(f"Resolved foreground file missing from APK: {source}")
+              foreground = Image.open(io.BytesIO(zin.read(source))).convert("RGBA")
+              # Adaptive icon background is the exact resource color #FFFFFFFF.
+              canvas = Image.new("RGBA", foreground.size, (255, 255, 255, 255))
+              canvas.alpha_composite(foreground)
+              out = io.BytesIO()
+              canvas.convert("RGB").save(out, format="PNG", optimize=True)
+              png = out.getvalue()
+              tmp = apk_path.with_suffix(".tmp.apk")
+              with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
+                  for item in zin.infolist():
+                      if item.filename != "res/dextv_launcher.png":
+                          zout.writestr(item, zin.read(item.filename))
+                  zout.writestr("res/dextv_launcher.png", png)
+          os.replace(tmp, apk_path)
+          print(f"Rendered exact adaptive icon: {source} -> res/dextv_launcher.png ({len(png)} bytes)")
+          PY
+
       - name: Repair invalid APK signatures
         env:
           KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
