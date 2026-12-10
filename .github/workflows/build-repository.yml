@@ -106,7 +106,7 @@ jobs:
                           resolved = {}
                           for line in output.splitlines():
                               match = re.match(
-                                  r"application-icon-(\\d+):'([^']+)'", line
+                                  r"application-icon-(\d+):'([^']+)'", line
                               )
                               if match and match.group(2).lower().endswith(".png"):
                                   resolved[match.group(1)] = match.group(2)
