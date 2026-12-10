@@ -509,11 +509,19 @@ jobs:
           from PIL import Image
           from fdroidserver import common, signindex
 
+          import zipfile
           repo = Path("repo")
           icon_path = repo / "icons-640/com.cricfytv.sports.55.png"
-          if not icon_path.is_file():
-              raise SystemExit("F-Droid did not generate the CRICFy high-density icon")
-          icon_bytes = icon_path.read_bytes()
+          apk_candidates = sorted(repo.glob("*CRICFy*.apk"))
+          if not apk_candidates:
+              raise SystemExit("CRICFy APK not found in repository")
+          with zipfile.ZipFile(apk_candidates[0]) as apk:
+              try:
+                  icon_bytes = apk.read("res/dextv_launcher.png")
+              except KeyError:
+                  raise SystemExit("High-resolution CRICFy launcher image missing from APK")
+          icon_path.parent.mkdir(parents=True, exist_ok=True)
+          icon_path.write_bytes(icon_bytes)
           with Image.open(icon_path) as image:
               image.verify()
           with Image.open(icon_path) as image:
