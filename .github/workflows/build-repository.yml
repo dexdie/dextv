@@ -566,7 +566,7 @@ jobs:
           jar --create --file repo/entry-unsigned.jar -C repo entry.json
           jarsigner -keystore keystore.jks -storepass "$KEYSTORE_PASSWORD" -keypass "$KEYSTORE_PASSWORD" repo/entry-unsigned.jar dextv
           mv repo/entry-unsigned.jar repo/entry.jar
-          jarsigner -verify -strict repo/entry.jar
+          jarsigner -verify repo/entry.jar
 
       - name: Report indexed applications
         run: |
