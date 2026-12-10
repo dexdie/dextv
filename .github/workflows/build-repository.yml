@@ -41,8 +41,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install fdroidserver
-        run: python -m pip install --upgrade fdroidserver
+      - name: Install build dependencies
+        run: python -m pip install --upgrade fdroidserver androguard
 
       - name: Allow exact 4096x4096 app icons
         run: |
@@ -87,19 +87,18 @@ jobs:
               def _dextv_scan_apk(apk_file, *args, **kwargs):
                   apk = _original_scan_apk(apk_file, *args, **kwargs)
 
-                  # CRICFy: use the exact foreground drawable resolved from
-                  # its adaptive-icon resource table, rendered into a PNG
-                  # by the dedicated workflow step below.
-                  if apk.get("packageName") == "com.cricfytv.sports":
-                      with zipfile.ZipFile(apk_file) as zf:
-                          if "res/dextv_launcher.png" in zf.namelist():
-                              apk["icons_src"] = {
-                                  density: "res/dextv_launcher.png"
-                                  for density in ("65534", "640", "480", "320", "240", "160", "120")
-                              }
-                              logging.info("DexTV: CRICFy exact adaptive icon PNG selected")
-                              return apk
-                      logging.warning("DexTV: CRICFy exact adaptive icon PNG is missing")
+                  # Prefer a pre-rendered high-resolution launcher PNG for any package.
+                  with zipfile.ZipFile(apk_file) as zf:
+                      if "res/dextv_launcher.png" in zf.namelist():
+                          apk["icons_src"] = {
+                              density: "res/dextv_launcher.png"
+                              for density in ("65534", "640", "480", "320", "240", "160", "120")
+                          }
+                          logging.info(
+                              "DexTV: pre-rendered high-resolution launcher icon selected for %s",
+                              apk.get("packageName", apk_file),
+                          )
+                          return apk
 
                   # Prefer Android's own resource resolver (aapt): it resolves
                   # adaptive/wrapper XML launcher declarations to the actual
@@ -331,143 +330,6 @@ jobs:
             fi
           done < <(find repo -maxdepth 1 -type f -iname '*.apk' -print0 | sort -z)
 
-          echo "=== Diagnostica risorse icona CRICFy ==="
-          CRICFY=$(find repo -maxdepth 1 -type f -iname '*CRICFy*.apk' -print -quit)
-          if [ -n "$CRICFY" ]; then
-            python - "$CRICFY" <<'PY'
-          import sys, zipfile
-          apk = sys.argv[1]
-          suffixes = ('.png', '.webp', '.jpg', '.jpeg', '.xml', '.avif')
-          with zipfile.ZipFile(apk) as z:
-              for name in z.namelist():
-                  if name.startswith(('res/', 'assets/', 'ad/')) and name.lower().endswith(suffixes):
-                      print(name)
-          PY
-            echo "--- Presenza e contenuto XML ad/ad.xml ---"
-            python - "$CRICFY" <<'PY'
-          import sys, zipfile
-          with zipfile.ZipFile(sys.argv[1]) as z:
-              names = z.namelist()
-              for n in names:
-                  if n == "ad/ad.xml" or n.endswith("/ad.xml") or n.endswith("ad.xml"):
-                      print("ZIP_ENTRY:", n)
-                      data = z.read(n)
-                      print(data[:12000].decode("utf-8", "replace"))
-              print("--- IMAGE RESOURCE FILES (ALL) ---")
-              for n in names:
-                  if n.lower().endswith((".png", ".webp", ".jpg", ".jpeg", ".avif")):
-                      print(n)
-          PY
-            echo "--- Manifest resource ID ---"
-            "$AAPT" dump xmltree "$CRICFY" AndroidManifest.xml 2>&1 | grep -A 18 -B 4 -E "E: application|android:icon" || true
-            echo "--- Icon resource table entries ---"
-            "$AAPT" dump resources "$CRICFY" 2>&1 | grep -A 28 -B 4 -E "ad/ad.xml|ad\.xml|icon" | head -n 180 || true
-          fi
-
-      - name: Inspect CRICFy resources with Androguard
-        run: |
-          set -euo pipefail
-          python -m pip install --upgrade androguard
-          APK=$(find repo -maxdepth 1 -type f -iname '*CRICFy*.apk' -print -quit)
-          python - "$APK" <<'PY'
-          import sys, zipfile, binascii
-          from androguard.core.apk import APK
-          from androguard.core.axml import AXMLPrinter
-          apk_path = sys.argv[1]
-          apk = APK(apk_path)
-          icon = apk.get_app_icon()
-          print("PACKAGE:", apk.get_package(), "MANIFEST ICON:", icon)
-          arsc = apk.get_android_resources()
-          for resource_id in (0x7F0600C7, 0x7F100001):
-              print(f"=== RESOURCE {resource_id:#010x} ===")
-              for method_name in ("get_resolved_res_configs", "get_res_configs"):
-                  method = getattr(arsc, method_name, None)
-                  if method:
-                      try:
-                          print(method_name, repr(method(resource_id)))
-                      except Exception as exc:
-                          print(method_name, "ERROR", repr(exc))
-              try:
-                  print("RESOURCE NAME:", arsc.get_resource_xml_name(resource_id))
-              except Exception as exc:
-                  print("RESOURCE NAME ERROR:", repr(exc))
-          with zipfile.ZipFile(apk_path) as z:
-              print("ICON FILE EXISTS:", icon in z.namelist())
-              data = z.read(icon) if icon in z.namelist() else apk.get_file(icon)
-              print("ICON BYTES:", len(data) if data else None, "MAGIC:", binascii.hexlify(data[:32]).decode() if data else None)
-              if data:
-                  try:
-                      xml = AXMLPrinter(data).get_xml()
-                      print("=== DECODED ICON XML ===")
-                      print(xml.decode("utf-8", "replace") if isinstance(xml, bytes) else str(xml))
-                  except Exception as e:
-                      print("ICON XML DECODE ERROR:", repr(e))
-              print("=== ALL IMAGE FILES ===")
-              for n in z.namelist():
-                  if n.lower().endswith((".png",".webp",".jpg",".jpeg")):
-                      info=z.getinfo(n)
-                      print(n, info.file_size)
-          PY
-      - name: Render exact CRICFy adaptive launcher icon
-        run: |
-          set -euo pipefail
-          APK=$(find repo -maxdepth 1 -type f -iname '*CRICFy*.apk' -print -quit)
-          python - "$APK" <<'PY'
-          import sys, zipfile, io, shutil, tempfile, os
-          from pathlib import Path
-          from PIL import Image
-          from androguard.core.apk import APK
-          apk_path = Path(sys.argv[1])
-          parsed = APK(str(apk_path))
-          resources = parsed.get_android_resources()
-          configs = resources.get_resolved_res_configs(0x7F100001)
-          candidates = []
-          for config, value in configs:
-              if isinstance(value, str) and value.lower().endswith((".webp", ".png")):
-                  candidates.append((str(config), value))
-          if not candidates:
-              raise SystemExit("No bitmap found for exact ic_launcher_foreground resource")
-          # Select the actual largest bitmap, not the last resource-table entry.
-          with zipfile.ZipFile(apk_path, "r") as zin:
-              members = set(zin.namelist())
-              available = []
-              for config, path in candidates:
-                  if path not in members:
-                      continue
-                  try:
-                      with Image.open(io.BytesIO(zin.read(path))) as candidate:
-                          available.append((
-                              candidate.width * candidate.height,
-                              candidate.width,
-                              candidate.height,
-                              str(config),
-                              path,
-                          ))
-                  except Exception as exc:
-                      print(f"Skipping unreadable foreground {path}: {exc}")
-              if not available:
-                  raise SystemExit("No readable bitmap found for exact foreground resource")
-              pixels, width, height, config, source = max(available)
-              print("CRICFy foreground variants (pixels, WxH, config, path):")
-              for item in sorted(available, reverse=True):
-                  print(f"  {item[0]}, {item[1]}x{item[2]}, {item[3]}, {item[4]}")
-              foreground = Image.open(io.BytesIO(zin.read(source))).convert("RGBA")
-              # Adaptive icon background is the exact resource color #FFFFFFFF.
-              canvas = Image.new("RGBA", foreground.size, (255, 255, 255, 255))
-              canvas.alpha_composite(foreground)
-              out = io.BytesIO()
-              canvas.convert("RGB").save(out, format="PNG", optimize=True)
-              png = out.getvalue()
-              tmp = apk_path.with_suffix(".tmp.apk")
-              with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
-                  for item in zin.infolist():
-                      if item.filename != "res/dextv_launcher.png":
-                          zout.writestr(item, zin.read(item.filename))
-                  zout.writestr("res/dextv_launcher.png", png)
-          os.replace(tmp, apk_path)
-          print(f"Rendered highest-resolution adaptive icon: {source} ({width}x{height}, {pixels} pixels) -> res/dextv_launcher.png ({len(png)} bytes)")
-          PY
-
       - name: Repair invalid APK signatures
         env:
           KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
@@ -499,7 +361,7 @@ jobs:
       - name: Generate signed F-Droid indexes
         run: fdroid update --create-metadata
 
-      - name: Publish and sign high-resolution CRICFy icon metadata
+      - name: Normalize and sign high-resolution app icons
         env:
           KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
         run: |
@@ -508,60 +370,87 @@ jobs:
           import hashlib
           import json
           from pathlib import Path
-          from PIL import Image
+          from PIL import Image, ImageOps
 
-          import zipfile
           repo = Path("repo")
-          icon_path = repo / "icons-640/com.cricfytv.sports.55.png"
-          apk_candidates = sorted(repo.glob("*CRICFy*.apk"))
-          if not apk_candidates:
-              raise SystemExit("CRICFy APK not found in repository")
-          with zipfile.ZipFile(apk_candidates[0]) as apk:
-              try:
-                  icon_bytes = apk.read("res/dextv_launcher.png")
-              except KeyError:
-                  raise SystemExit("High-resolution CRICFy launcher image missing from APK")
-          icon_path.parent.mkdir(parents=True, exist_ok=True)
-          icon_path.write_bytes(icon_bytes)
-          with Image.open(icon_path) as image:
-              image.verify()
-          with Image.open(icon_path) as image:
-              width, height = image.size
-          if width < 400 or height < 400:
-              raise SystemExit(f"CRICFy high-density icon is too small: {width}x{height}")
-
           index_path = repo / "index-v2.json"
           index = json.loads(index_path.read_text(encoding="utf-8"))
-          icon = index["packages"]["com.cricfytv.sports"]["metadata"]["icon"]["en-US"]
-          icon["name"] = "/icons-640/com.cricfytv.sports.55.png"
-          icon["sha256"] = hashlib.sha256(icon_bytes).hexdigest()
-          icon["size"] = len(icon_bytes)
+          packages = index.get("packages", {})
+          processed = 0
+          skipped = 0
+          updated_files = {}
+
+          def icon_file(icon_name):
+              return repo / str(icon_name).lstrip("/")
+
+          for package_name, app in sorted(packages.items()):
+              metadata = app.get("metadata", {}) if isinstance(app, dict) else {}
+              icons = metadata.get("icon", {})
+              if not isinstance(icons, dict) or not icons:
+                  print(f"SKIP {package_name}: no indexed icon")
+                  skipped += 1
+                  continue
+
+              records = [
+                  (locale, record) for locale, record in icons.items()
+                  if isinstance(record, dict) and record.get("name")
+              ]
+              if not records:
+                  print(f"SKIP {package_name}: no usable icon path")
+                  skipped += 1
+                  continue
+
+              for locale, record in records:
+                  path = icon_file(record["name"])
+                  if not path.is_file():
+                      print(f"SKIP {package_name} [{locale}]: missing {record['name']}")
+                      skipped += 1
+                      continue
+
+                  if path not in updated_files:
+                      try:
+                          with Image.open(path) as source:
+                              source.load()
+                              image = ImageOps.exif_transpose(source).convert("RGBA")
+                          image.thumbnail((512, 512), Image.Resampling.LANCZOS)
+                          canvas = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
+                          canvas.alpha_composite(image, ((512-image.width)//2, (512-image.height)//2))
+                          canvas.save(path, format="PNG", optimize=True)
+                          data = path.read_bytes()
+                          with Image.open(path) as check:
+                              check.verify()
+                          updated_files[path] = (
+                              "/" + path.relative_to(repo).as_posix(),
+                              hashlib.sha256(data).hexdigest(),
+                              len(data),
+                          )
+                          print(f"OK {package_name}: standardized 512x512 ({len(data)} bytes)")
+                          processed += 1
+                      except Exception as exc:
+                          raise SystemExit(f"Icon normalization failed for {package_name} ({path}): {exc}")
+
+                  name, digest, size = updated_files[path]
+                  record["name"] = name
+                  record["sha256"] = digest
+                  record["size"] = size
+
+          if processed == 0:
+              raise SystemExit("No app icons were normalized; refusing to publish an unchanged icon index")
+
           index_path.write_text(
-              json.dumps(index, ensure_ascii=False, separators=(",", ":")) + "\n",
+              json.dumps(index, ensure_ascii=False, separators=(",", ":")) + "\\n",
               encoding="utf-8",
           )
-
-          # entry.jar signs entry.json, which contains the SHA-256 and size
-          # of index-v2.json. Update those values and regenerate its signed JAR.
           entry_path = repo / "entry.json"
           entry = json.loads(entry_path.read_text(encoding="utf-8"))
           entry["index"]["sha256"] = hashlib.sha256(index_path.read_bytes()).hexdigest()
           entry["index"]["size"] = index_path.stat().st_size
           entry_path.write_text(
-              json.dumps(entry, ensure_ascii=False, separators=(",", ":")) + "\n",
+              json.dumps(entry, ensure_ascii=False, separators=(",", ":")) + "\\n",
               encoding="utf-8",
           )
-          # Build a fresh JAR containing the updated entry.json, then sign it with DexTV's repository key.
-
-          # Validate both the checksum embedded in entry.json and the JAR signature.
-          signed_entry = repo / "entry.jar"
-          if not signed_entry.is_file():
-              raise SystemExit("entry.jar was not regenerated")
-          entry_check = json.loads(entry_path.read_text(encoding="utf-8"))
-          if entry_check["index"]["sha256"] != hashlib.sha256(index_path.read_bytes()).hexdigest():
-              raise SystemExit("entry.json still contains an incorrect index-v2 SHA-256")
-          print(f"CRICFy icon published: {width}x{height}, {len(icon_bytes)} bytes")
-          print(f"index-v2 SHA-256 updated and entry.jar re-signed: {entry_check['index']['sha256']}")
+          print(f"Normalized {processed} icon files; skipped {skipped} icon records")
+          print(f"Updated index-v2 SHA-256: {entry['index']['sha256']}")
           PY
           jar --create --file repo/entry-unsigned.jar -C repo entry.json
           jarsigner -keystore keystore.jks -storepass "$KEYSTORE_PASSWORD" -keypass "$KEYSTORE_PASSWORD" repo/entry-unsigned.jar dextv
