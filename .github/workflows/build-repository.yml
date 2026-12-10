@@ -536,7 +536,7 @@ jobs:
           icon["sha256"] = hashlib.sha256(icon_bytes).hexdigest()
           icon["size"] = len(icon_bytes)
           index_path.write_text(
-              json.dumps(index, ensure_ascii=False, separators=(",", ":")) + "\\n",
+              json.dumps(index, ensure_ascii=False, separators=(",", ":")) + "\n",
               encoding="utf-8",
           )
 
@@ -547,7 +547,7 @@ jobs:
           entry["index"]["sha256"] = hashlib.sha256(index_path.read_bytes()).hexdigest()
           entry["index"]["size"] = index_path.stat().st_size
           entry_path.write_text(
-              json.dumps(entry, ensure_ascii=False, separators=(",", ":")) + "\\n",
+              json.dumps(entry, ensure_ascii=False, separators=(",", ":")) + "\n",
               encoding="utf-8",
           )
           common.read_config()
