@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment_attempt_3.outputs.page_url || steps.deployment_attempt_2.outputs.page_url || steps.deployment_attempt_1.outputs.page_url }}
 
     steps:
       - name: Checkout
@@ -42,6 +42,18 @@ jobs:
 
       - name: Install fdroidserver
         run: python -m pip install --upgrade fdroidserver
+
+      - name: Allow exact 4096x4096 app icons
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/dextv-python"
+          cat > "$RUNNER_TEMP/dextv-python/sitecustomize.py" <<'PY'
+          from PIL import Image
+          # Allow exactly 4096x4096 pixels; keep Pillow's decompression-bomb
+          # protection enabled for anything larger.
+          Image.MAX_IMAGE_PIXELS = 16_777_216
+          PY
+          echo "PYTHONPATH=$RUNNER_TEMP/dextv-python${PYTHONPATH:+:$PYTHONPATH}" >> "$GITHUB_ENV"
 
       - name: Prepare repository and signing key
         env:
@@ -141,13 +153,20 @@ jobs:
           data = json.loads(Path("repo/index-v2.json").read_text(encoding="utf-8"))
           packages = data.get("packages", {})
           print(f"Indexed application packages: {len(packages)}")
-          for package_name, versions in sorted(packages.items()):
-              version_list = versions if isinstance(versions, list) else [versions]
+          for package_name, app in sorted(packages.items()):
+              versions = app.get("versions", {}) if isinstance(app, dict) else {}
               labels = []
-              for version in version_list:
-                  if isinstance(version, dict):
-                      labels.append(f"{version.get('versionName', '?')} (code {version.get('versionCode', '?')})")
-              print(f"- {package_name}: {', '.join(labels) if labels else len(version_list) + ' version record(s)'}")
+              if isinstance(versions, dict):
+                  for version_code, version in sorted(versions.items(), key=lambda item: int(item[0])):
+                      manifest = version.get("manifest", {}) if isinstance(version, dict) else {}
+                      version_name = manifest.get("versionName", version.get("versionName", "?"))
+                      code = manifest.get("versionCode", version_code)
+                      labels.append(f"{version_name} (code {code})")
+              elif isinstance(versions, list):
+                  for version in versions:
+                      manifest = version.get("manifest", {}) if isinstance(version, dict) else {}
+                      labels.append(f"{manifest.get('versionName', '?')} (code {manifest.get('versionCode', '?')})")
+              print(f"- {package_name}: {', '.join(labels) if labels else 'version details unavailable'}")
           PY
 
       - name: Validate generated index archives
@@ -200,8 +219,31 @@ jobs:
         with:
           path: public/
 
-      - name: Publish GitHub Pages
-        id: deployment
+      - name: Wait for Pages artifact visibility
+        run: sleep 15
+
+      - name: Publish GitHub Pages (attempt 1)
+        id: deployment_attempt_1
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+
+      - name: Wait before Pages deployment retry 2
+        if: steps.deployment_attempt_1.outcome == 'failure'
+        run: sleep 20
+
+      - name: Publish GitHub Pages (attempt 2)
+        id: deployment_attempt_2
+        if: steps.deployment_attempt_1.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+
+      - name: Wait before Pages deployment retry 3
+        if: steps.deployment_attempt_2.outcome == 'failure'
+        run: sleep 40
+
+      - name: Publish GitHub Pages (attempt 3)
+        id: deployment_attempt_3
+        if: steps.deployment_attempt_2.outcome == 'failure'
         uses: actions/deploy-pages@v4
 
       - name: Verify published repository files
