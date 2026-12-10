@@ -317,6 +317,24 @@ jobs:
             fi
           done < <(find repo -maxdepth 1 -type f -iname '*.apk' -print0 | sort -z)
 
+          echo "=== Diagnostica risorse icona CRICFy ==="
+          CRICFY=$(find repo -maxdepth 1 -type f -iname '*CRICFy*.apk' -print -quit)
+          if [ -n "$CRICFY" ]; then
+            python - "$CRICFY" <<'PY'
+          import sys, zipfile
+          apk = sys.argv[1]
+          suffixes = ('.png', '.webp', '.jpg', '.jpeg', '.xml', '.avif')
+          with zipfile.ZipFile(apk) as z:
+              for name in z.namelist():
+                  if name.startswith(('res/', 'assets/', 'ad/')) and name.lower().endswith(suffixes):
+                      print(name)
+          PY
+            echo "--- XML icona dichiarata da CRICFy ---"
+            "$AAPT" dump xmltree "$CRICFY" ad/ad.xml 2>&1 || true
+            echo "--- Risorse launcher nell'APK ---"
+            "$AAPT" dump resources "$CRICFY" 2>&1 | grep -i -E 'ic_launcher|launcher|ad.xml|mipmap|drawable' | head -n 100 || true
+          fi
+
       - name: Repair invalid APK signatures
         env:
           KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
