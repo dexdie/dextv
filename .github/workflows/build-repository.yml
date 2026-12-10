@@ -350,6 +350,37 @@ jobs:
             "$AAPT" dump resources "$CRICFY" 2>&1 | grep -A 28 -B 4 -E "ad/ad.xml|ad\.xml|icon" | head -n 180 || true
           fi
 
+      - name: Decode CRICFy resources to identify launcher icon
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y apktool
+          APK=$(find repo -maxdepth 1 -type f -iname '*CRICFy*.apk' -print -quit)
+          apktool d -f -s -o "$RUNNER_TEMP/cricfy-decoded" "$APK"
+          echo "=== Manifest icon declaration ==="
+          grep -n -E 'application|android:icon' "$RUNNER_TEMP/cricfy-decoded/AndroidManifest.xml" | head -n 30 || true
+          echo "=== Decoded XML resources referencing icon/layers/foreground/background ==="
+          grep -RniE 'adaptive-icon|foreground|background|<layer-list|<item|@drawable|@mipmap' "$RUNNER_TEMP/cricfy-decoded/res" --include='*.xml' | head -n 240 || true
+          echo "=== Decoded resource file inventory ==="
+          find "$RUNNER_TEMP/cricfy-decoded/res" -type f | sort | head -n 500
+          echo "=== Image dimensions and large candidate list ==="
+          python - "$RUNNER_TEMP/cricfy-decoded/res" <<'PY'
+          import sys
+          from pathlib import Path
+          from PIL import Image
+          root = Path(sys.argv[1])
+          for p in root.rglob("*"):
+              if p.suffix.lower() not in {".png", ".webp", ".jpg", ".jpeg"}:
+                  continue
+              try:
+                  with Image.open(p) as im:
+                      w, h = im.size
+                      if w >= 96 or h >= 96:
+                          print(f"{w}x{h} {p.relative_to(root)}")
+              except Exception:
+                  pass
+          PY
+
       - name: Repair invalid APK signatures
         env:
           KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
