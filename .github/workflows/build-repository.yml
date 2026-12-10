@@ -499,7 +499,7 @@ jobs:
       - name: Generate signed F-Droid indexes
         run: fdroid update --create-metadata
 
-      - name: Verify generated high-resolution CRICFy icon
+      - name: Publish and sign high-resolution CRICFy icon metadata
         run: |
           set -euo pipefail
           python - <<'PY'
@@ -507,34 +507,55 @@ jobs:
           import json
           from pathlib import Path
           from PIL import Image
+          from fdroidserver import common, signindex
 
-          index = json.loads(Path("repo/index-v2.json").read_text(encoding="utf-8"))
-          app = index["packages"]["com.cricfytv.sports"]
-          icon = app["metadata"]["icon"]["en-US"]
-          icon_name = icon["name"].lstrip("/")
-          candidates = [Path("repo") / icon_name]
-          # F-Droid's v2 index may reference the standard icons/ directory
-          # while the high-density extraction is also retained in icons-640/.
-          candidates.extend([
-              Path("repo/icons-640/com.cricfytv.sports.55.png"),
-              Path("repo/icons/com.cricfytv.sports.55.png"),
-          ])
-          image_path = next((p for p in candidates if p.is_file()), None)
-          if image_path is None:
-              raise SystemExit(f"CRICFy indexed icon file not found: {icon_name}")
-          data = image_path.read_bytes()
-          actual_hash = hashlib.sha256(data).hexdigest()
-          if icon.get("sha256") and icon["sha256"] != actual_hash:
-              raise SystemExit("CRICFy icon hash in index-v2 does not match the generated PNG")
-          with Image.open(image_path) as image:
+          repo = Path("repo")
+          icon_path = repo / "icons-640/com.cricfytv.sports.55.png"
+          if not icon_path.is_file():
+              raise SystemExit("F-Droid did not generate the CRICFy high-density icon")
+          icon_bytes = icon_path.read_bytes()
+          with Image.open(icon_path) as image:
               image.verify()
-          with Image.open(image_path) as image:
+          with Image.open(icon_path) as image:
               width, height = image.size
           if width < 400 or height < 400:
-              raise SystemExit(f"CRICFy indexed icon is not high resolution: {width}x{height}")
-          print(f"Verified CRICFy indexed icon: {image_path} ({width}x{height}, {len(data)} bytes)")
-          print("Index-v2 left untouched after fdroid update; entry.jar signature remains valid.")
+              raise SystemExit(f"CRICFy high-density icon is too small: {width}x{height}")
+
+          index_path = repo / "index-v2.json"
+          index = json.loads(index_path.read_text(encoding="utf-8"))
+          icon = index["packages"]["com.cricfytv.sports"]["metadata"]["icon"]["en-US"]
+          icon["name"] = "/icons-640/com.cricfytv.sports.55.png"
+          icon["sha256"] = hashlib.sha256(icon_bytes).hexdigest()
+          icon["size"] = len(icon_bytes)
+          index_path.write_text(
+              json.dumps(index, ensure_ascii=False, separators=(",", ":")) + "\\n",
+              encoding="utf-8",
+          )
+
+          # entry.jar signs entry.json, which contains the SHA-256 and size
+          # of index-v2.json. Update those values and regenerate its signed JAR.
+          entry_path = repo / "entry.json"
+          entry = json.loads(entry_path.read_text(encoding="utf-8"))
+          entry["index"]["sha256"] = hashlib.sha256(index_path.read_bytes()).hexdigest()
+          entry["index"]["size"] = index_path.stat().st_size
+          entry_path.write_text(
+              json.dumps(entry, ensure_ascii=False, separators=(",", ":")) + "\\n",
+              encoding="utf-8",
+          )
+          common.read_config()
+          signindex.sign_index(str(repo), "entry.json")
+
+          # Validate both the checksum embedded in entry.json and the JAR signature.
+          signed_entry = repo / "entry.jar"
+          if not signed_entry.is_file():
+              raise SystemExit("entry.jar was not regenerated")
+          entry_check = json.loads(entry_path.read_text(encoding="utf-8"))
+          if entry_check["index"]["sha256"] != hashlib.sha256(index_path.read_bytes()).hexdigest():
+              raise SystemExit("entry.json still contains an incorrect index-v2 SHA-256")
+          print(f"CRICFy icon published: {width}x{height}, {len(icon_bytes)} bytes")
+          print(f"index-v2 SHA-256 updated and entry.jar re-signed: {entry_check['index']['sha256']}")
           PY
+          jarsigner -verify -strict repo/entry.jar
 
       - name: Report indexed applications
         run: |
