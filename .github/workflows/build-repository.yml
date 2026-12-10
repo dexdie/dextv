@@ -356,33 +356,30 @@ jobs:
           python -m pip install --upgrade androguard
           APK=$(find repo -maxdepth 1 -type f -iname '*CRICFy*.apk' -print -quit)
           python - "$APK" <<'PY'
-          import sys, inspect
+          import sys, zipfile, binascii
           from androguard.core.apk import APK
-          apk = APK(sys.argv[1])
-          print("=== Manifest launcher icon ===")
-          print("package:", apk.get_package())
-          print("icon:", apk.get_app_icon())
+          from androguard.core.axml import AXMLPrinter
+          apk_path = sys.argv[1]
+          apk = APK(apk_path)
           icon = apk.get_app_icon()
-          if icon:
-              data = apk.get_file(icon)
-              print("icon resource:", icon, "bytes:", len(data) if data else None)
+          print("PACKAGE:", apk.get_package(), "MANIFEST ICON:", icon)
+          with zipfile.ZipFile(apk_path) as z:
+              print("ICON FILE EXISTS:", icon in z.namelist())
+              data = z.read(icon) if icon in z.namelist() else apk.get_file(icon)
+              print("ICON BYTES:", len(data) if data else None, "MAGIC:", binascii.hexlify(data[:32]).decode() if data else None)
               if data:
-                  out = "/tmp/cricfy-launcher-icon"
-                  open(out, "wb").write(data)
-                  print("extracted:", out)
-          print("=== Android resource parser methods ===")
-          resources = apk.get_android_resources()
-          print([x for x in dir(resources) if "res" in x.lower() or "config" in x.lower() or "file" in x.lower()])
-          print("=== Icon-like resource names ===")
-          for method_name in ("get_resolved_res_configs", "get_resolved_res_configs"):
-              method = getattr(resources, method_name, None)
-              if method:
                   try:
-                      print(method_name, inspect.signature(method))
+                      xml = AXMLPrinter(data).get_xml()
+                      print("=== DECODED ICON XML ===")
+                      print(xml.decode("utf-8", "replace") if isinstance(xml, bytes) else str(xml))
                   except Exception as e:
-                      print(method_name, e)
+                      print("ICON XML DECODE ERROR:", repr(e))
+              print("=== ALL IMAGE FILES ===")
+              for n in z.namelist():
+                  if n.lower().endswith((".png",".webp",".jpg",".jpeg")):
+                      info=z.getinfo(n)
+                      print(n, info.file_size)
           PY
-
       - name: Repair invalid APK signatures
         env:
           KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
