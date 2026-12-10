@@ -142,7 +142,7 @@ jobs:
                       match = _png_icon_re.match(name)
                       if match:
                           candidates.append(
-                              (_density_values[match.group(1)], match.group(2), name)
+                              (_dextv_density(match.group(1) or ""), match.group(2), name)
                           )
 
                   for density, icon_src in list(apk.get("icons_src", {}).items()):
