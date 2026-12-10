@@ -329,10 +329,25 @@ jobs:
                   if name.startswith(('res/', 'assets/', 'ad/')) and name.lower().endswith(suffixes):
                       print(name)
           PY
-            echo "--- XML icona dichiarata da CRICFy ---"
-            "$AAPT" dump xmltree "$CRICFY" ad/ad.xml 2>&1 || true
-            echo "--- Risorse referenziate da ad/ad.xml ---"
-            "$AAPT" dump resources "$CRICFY" 2>&1 | grep -B 4 -A 16 -E "0x7f0600c7|0x7f100001" || true
+            echo "--- Presenza e contenuto XML ad/ad.xml ---"
+            python - "$CRICFY" <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              names = z.namelist()
+              for n in names:
+                  if n == "ad/ad.xml" or n.endswith("/ad.xml") or n.endswith("ad.xml"):
+                      print("ZIP_ENTRY:", n)
+                      data = z.read(n)
+                      print(data[:12000].decode("utf-8", "replace"))
+              print("--- IMAGE RESOURCE FILES (ALL) ---")
+              for n in names:
+                  if n.lower().endswith((".png", ".webp", ".jpg", ".jpeg", ".avif")):
+                      print(n)
+          PY
+            echo "--- Manifest resource ID ---"
+            "$AAPT" dump xmltree "$CRICFY" AndroidManifest.xml 2>&1 | grep -A 18 -B 4 -E "E: application|android:icon" || true
+            echo "--- Icon resource table entries ---"
+            "$AAPT" dump resources "$CRICFY" 2>&1 | grep -A 28 -B 4 -E "ad/ad.xml|ad\.xml|icon" | head -n 180 || true
           fi
 
       - name: Repair invalid APK signatures
