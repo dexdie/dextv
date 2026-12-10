@@ -427,11 +427,30 @@ jobs:
                   candidates.append((str(config), value))
           if not candidates:
               raise SystemExit("No bitmap found for exact ic_launcher_foreground resource")
-          # Use the highest-density drawable resolved by Android.
-          source = candidates[-1][1]
+          # Select the actual largest bitmap, not the last resource-table entry.
           with zipfile.ZipFile(apk_path, "r") as zin:
-              if source not in zin.namelist():
-                  raise SystemExit(f"Resolved foreground file missing from APK: {source}")
+              members = set(zin.namelist())
+              available = []
+              for config, path in candidates:
+                  if path not in members:
+                      continue
+                  try:
+                      with Image.open(io.BytesIO(zin.read(path))) as candidate:
+                          available.append((
+                              candidate.width * candidate.height,
+                              candidate.width,
+                              candidate.height,
+                              str(config),
+                              path,
+                          ))
+                  except Exception as exc:
+                      print(f"Skipping unreadable foreground {path}: {exc}")
+              if not available:
+                  raise SystemExit("No readable bitmap found for exact foreground resource")
+              pixels, width, height, config, source = max(available)
+              print("CRICFy foreground variants (pixels, WxH, config, path):")
+              for item in sorted(available, reverse=True):
+                  print(f"  {item[0]}, {item[1]}x{item[2]}, {item[3]}, {item[4]}")
               foreground = Image.open(io.BytesIO(zin.read(source))).convert("RGBA")
               # Adaptive icon background is the exact resource color #FFFFFFFF.
               canvas = Image.new("RGBA", foreground.size, (255, 255, 255, 255))
@@ -446,7 +465,7 @@ jobs:
                           zout.writestr(item, zin.read(item.filename))
                   zout.writestr("res/dextv_launcher.png", png)
           os.replace(tmp, apk_path)
-          print(f"Rendered exact adaptive icon: {source} -> res/dextv_launcher.png ({len(png)} bytes)")
+          print(f"Rendered highest-resolution adaptive icon: {source} ({width}x{height}, {pixels} pixels) -> res/dextv_launcher.png ({len(png)} bytes)")
           PY
 
       - name: Repair invalid APK signatures
