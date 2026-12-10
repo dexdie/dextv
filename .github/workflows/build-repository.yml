@@ -40,14 +40,6 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Set up Android SDK tools
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android build tools
-        run: |
-          sdkmanager "build-tools;35.0.0"
-          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
-
       - name: Install fdroidserver
         run: python -m pip install --upgrade fdroidserver
 
