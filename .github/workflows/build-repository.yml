@@ -76,8 +76,51 @@ jobs:
               yaml.safe_dump(config, f, sort_keys=False)
           PY
 
+      - name: Inspect APK inputs
+        run: |
+          set -uo pipefail
+          echo "=== APK presenti in incoming ==="
+          find incoming -maxdepth 1 -type f -iname '*.apk' -printf '%f (%s bytes)\\n' | sort
+          echo "=== APK copiati in repo ==="
+          find repo -maxdepth 1 -type f -iname '*.apk' -printf '%f (%s bytes)\\n' | sort
+          count=$(find repo -maxdepth 1 -type f -iname '*.apk' | wc -l)
+          echo "APK count: $count"
+          if [ "$count" -eq 0 ]; then
+            echo "::error::Nessun APK copiato in repo/"
+            exit 1
+          fi
+          AAPT=$(find /usr/local/lib/android/sdk/build-tools -type f -name aapt 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "$AAPT" ]; then
+            echo "::warning::aapt non trovato: impossibile stampare package ID e versioni"
+            exit 0
+          fi
+          while IFS= read -r -d '' apk; do
+            echo "--- $(basename "$apk") ---"
+            if ! "$AAPT" dump badging "$apk" 2>&1 | grep -E "^(package:|application-label:)"; then
+              echo "::warning::aapt non ha estratto i metadati da $(basename "$apk")"
+              "$AAPT" dump badging "$apk" 2>&1 | head -n 20 || true
+            fi
+          done < <(find repo -maxdepth 1 -type f -iname '*.apk' -print0 | sort -z)
+
       - name: Generate signed F-Droid indexes
         run: fdroid update --create-metadata
+
+      - name: Report indexed applications
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path("repo/index-v2.json").read_text(encoding="utf-8"))
+          packages = data.get("packages", {})
+          print(f"Indexed application packages: {len(packages)}")
+          for package_name, versions in sorted(packages.items()):
+              version_list = versions if isinstance(versions, list) else [versions]
+              labels = []
+              for version in version_list:
+                  if isinstance(version, dict):
+                      labels.append(f"{version.get('versionName', '?')} (code {version.get('versionCode', '?')})")
+              print(f"- {package_name}: {', '.join(labels) if labels else len(version_list) + ' version record(s)'}")
+          PY
 
       - name: Validate generated index archives
         run: |
