@@ -65,6 +65,7 @@ jobs:
               from fdroidserver import update as _fdroid_update
 
               _original_extract_apk_icons = _fdroid_update.extract_apk_icons
+              _original_scan_apk = _fdroid_update.scan_apk
               _density_values = {
                   "ldpi": 120, "mdpi": 160, "tvdpi": 213,
                   "hdpi": 240, "xhdpi": 320, "xxhdpi": 480,
@@ -75,6 +76,57 @@ jobs:
                   r"(ldpi|mdpi|tvdpi|hdpi|xhdpi|xxhdpi|xxxhdpi)"
                   r"(?:-v[0-9]+)?/([^/]+)\.png$"
               )
+
+              def _dextv_scan_apk(apk_file, *args, **kwargs):
+                  apk = _original_scan_apk(apk_file, *args, **kwargs)
+                  if apk.get("icons_src"):
+                      return apk
+
+                  # Some APKs expose their launcher as a wrapper XML which
+                  # Androguard cannot resolve to a PNG. Recover the PNG
+                  # resource paths here, before process_apk extracts icons.
+                  import zipfile
+                  with zipfile.ZipFile(apk_file) as zf:
+                      candidates = []
+                      for name in zf.namelist():
+                          match = _png_icon_re.match(name)
+                          if not match:
+                              continue
+                          density = _density_values[match.group(1)]
+                          stem = match.group(2).lower()
+                          priority = (
+                              0 if stem == "ic_launcher" else
+                              1 if stem == "ic_launcher_round" else
+                              2 if stem in {"launcher", "icon"} else 3
+                          )
+                          candidates.append((priority, density, name))
+
+                  if candidates:
+                      # Prefer conventional launcher assets, then use the
+                      # closest available density for each F-Droid bucket.
+                      for target in ("65534", "640", "480", "320", "240", "160", "120"):
+                          chosen = min(
+                              candidates,
+                              key=lambda item: (
+                                  item[0],
+                                  abs(item[1] - (160 if target == "65534" else int(target))),
+                                  -item[1],
+                              ),
+                          )
+                          apk.setdefault("icons_src", {})[target] = chosen[2]
+                      logging.info(
+                          "DexTV: recovered launcher PNG resources for %s: %s",
+                          apk.get("packageName", apk_file),
+                          ", ".join(sorted({item[2] for item in candidates if item[0] <= 2} or {item[2] for item in candidates}))
+                      )
+                  else:
+                      logging.warning(
+                          "DexTV: no density PNG resources found for %s",
+                          apk.get("packageName", apk_file)
+                      )
+                  return apk
+
+              _fdroid_update.scan_apk = _dextv_scan_apk
 
               def _dextv_extract_apk_icons(icon_filename, apk, apkzip, repo_dir):
                   names = apkzip.namelist()
@@ -148,13 +200,13 @@ jobs:
           PY
           echo "PYTHONPATH=$RUNNER_TEMP/dextv-python${PYTHONPATH:+:$PYTHONPATH}" >> "$GITHUB_ENV"
 
-      - name: Verify DexTV XML icon fallback patch
+      - name: Verify DexTV APK icon recovery patch
         run: |
           python - <<'PY'
           from fdroidserver import update
           if not getattr(update.extract_apk_icons, "_dextv_xml_fallback", False):
-              raise SystemExit("DexTV XML icon fallback patch was not loaded")
-          print("OK: DexTV XML icon fallback patch loaded")
+              raise SystemExit("DexTV APK icon recovery patch was not loaded")
+          print("OK: DexTV APK icon recovery patch loaded")
           PY
 
       - name: Prepare repository and signing key
