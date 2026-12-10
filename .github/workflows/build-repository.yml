@@ -85,13 +85,55 @@ jobs:
 
               def _dextv_scan_apk(apk_file, *args, **kwargs):
                   apk = _original_scan_apk(apk_file, *args, **kwargs)
-                  if apk.get("icons_src"):
+
+                  # Prefer Android's own resource resolver (aapt): it resolves
+                  # adaptive/wrapper XML launcher declarations to the actual
+                  # density-specific bitmap files. Keep the existing XML map
+                  # only when aapt cannot provide any bitmap path.
+                  import glob
+                  import subprocess
+                  import zipfile
+                  aapt_candidates = sorted(
+                      glob.glob("/usr/local/lib/android/sdk/build-tools/*/aapt")
+                  )
+                  aapt = aapt_candidates[-1] if aapt_candidates else None
+                  if aapt:
+                      try:
+                          output = subprocess.run(
+                              [aapt, "dump", "badging", str(apk_file)],
+                              check=True, capture_output=True, text=True
+                          ).stdout
+                          resolved = {}
+                          for line in output.splitlines():
+                              match = re.match(
+                                  r"application-icon-(\\d+):'([^']+)'", line
+                              )
+                              if match and match.group(2).lower().endswith(".png"):
+                                  resolved[match.group(1)] = match.group(2)
+                          if resolved:
+                              with zipfile.ZipFile(apk_file) as zf:
+                                  members = set(zf.namelist())
+                              resolved = {
+                                  density: path for density, path in resolved.items()
+                                  if path in members
+                              }
+                          if resolved:
+                              apk["icons_src"] = resolved
+                              logging.info(
+                                  "DexTV: aapt resolved launcher PNGs for %s: %s",
+                                  apk.get("packageName", apk_file),
+                                  ", ".join(sorted(set(resolved.values())))
+                              )
+                      except Exception as exc:
+                          logging.warning("DexTV: aapt icon resolution failed: %s", exc)
+
+                  if apk.get("icons_src") and any(
+                      str(path).lower().endswith(".png")
+                      for path in apk["icons_src"].values()
+                  ):
                       return apk
 
-                  # Some APKs expose their launcher as a wrapper XML which
-                  # Androguard cannot resolve to a PNG. Recover the PNG
-                  # resource paths here, before process_apk extracts icons.
-                  import zipfile
+                  # Fallback for APKs whose icon cannot be resolved by aapt.
                   with zipfile.ZipFile(apk_file) as zf:
                       candidates = []
                       for name in zf.namelist():
