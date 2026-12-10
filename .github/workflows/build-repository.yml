@@ -109,7 +109,7 @@ jobs:
           fi
           while IFS= read -r -d '' apk; do
             echo "--- $(basename "$apk") ---"
-            if ! "$AAPT" dump badging "$apk" 2>&1 | grep -E "^(package:|application-label:)"; then
+            if ! "$AAPT" dump badging "$apk" 2>&1 | grep -E "^(package:|application-label:|application-icon(-[0-9]+)?:)"; then
               echo "::warning::aapt non ha estratto i metadati da $(basename "$apk")"
               "$AAPT" dump badging "$apk" 2>&1 | head -n 20 || true
             fi
