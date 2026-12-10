@@ -26,16 +26,6 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
-      - name: Check signing secrets
-        env:
-          KEYSTORE_B64: ${{ secrets.FDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
-        run: |
-          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
-            echo "::error::Missing repository signing secrets. Follow the setup instructions in README.md."
-            exit 1
-          fi
-
       - name: Checkout
         uses: actions/checkout@v4
 
@@ -66,6 +56,11 @@ jobs:
           KEYSTORE_B64: ${{ secrets.FDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
         run: |
+          set -euo pipefail
+          if [ -z "${KEYSTORE_B64}" ] || [ -z "${KEYSTORE_PASSWORD}" ]; then
+            echo "::error::Missing FDROID_KEYSTORE_BASE64 or FDROID_KEYSTORE_PASSWORD repository secret."
+            exit 1
+          fi
           mkdir -p repo
           find incoming -maxdepth 1 -type f -iname '*.apk' -exec cp -f {} repo/ \;
           if ! find repo -maxdepth 1 -type f -iname '*.apk' | grep -q .; then
@@ -73,13 +68,21 @@ jobs:
             exit 1
           fi
           printf '%s' "$KEYSTORE_B64" | base64 --decode > keystore.jks
-          cat >> config.yml <<EOF
-          repo_keyalias: "dextv"
-          keystore: "keystore.jks"
-          keystorepass: "$KEYSTORE_PASSWORD"
-          keypass: "$KEYSTORE_PASSWORD"
-          keydname: "CN=DexTV, O=dexdie"
-          EOF
+          python - <<'PY'
+          import os
+          import yaml
+          with open("config.yml", encoding="utf-8") as f:
+              config = yaml.safe_load(f) or {}
+          config.update({
+              "repo_keyalias": "dextv",
+              "keystore": "keystore.jks",
+              "keystorepass": os.environ["KEYSTORE_PASSWORD"],
+              "keypass": os.environ["KEYSTORE_PASSWORD"],
+              "keydname": "CN=DexTV, O=dexdie",
+          })
+          with open("config.yml", "w", encoding="utf-8") as f:
+              yaml.safe_dump(config, f, sort_keys=False)
+          PY
 
       - name: Generate signed F-Droid indexes
         run: fdroid update --create-metadata
@@ -89,13 +92,18 @@ jobs:
           test -s repo/index-v1.jar
           test -s repo/index-v2.json
 
+      - name: Prepare Pages directory
+        run: |
+          mkdir -p public/repo
+          cp -a repo/. public/repo/
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
       - name: Upload repository to Pages
         uses: actions/upload-pages-artifact@v3
         with:
-          path: repo/
+          path: public/
 
       - name: Publish GitHub Pages
         id: deployment
