@@ -331,8 +331,8 @@ jobs:
           PY
             echo "--- XML icona dichiarata da CRICFy ---"
             "$AAPT" dump xmltree "$CRICFY" ad/ad.xml 2>&1 || true
-            echo "--- Risorse launcher nell'APK ---"
-            "$AAPT" dump resources "$CRICFY" 2>&1 | grep -i -E 'ic_launcher|launcher|ad.xml|mipmap|drawable' | head -n 100 || true
+            echo "--- Risorse referenziate da ad/ad.xml ---"
+            "$AAPT" dump resources "$CRICFY" 2>&1 | grep -B 4 -A 16 -E "0x7f0600c7|0x7f100001" || true
           fi
 
       - name: Repair invalid APK signatures
