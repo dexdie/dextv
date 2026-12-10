@@ -330,6 +330,66 @@ jobs:
             fi
           done < <(find repo -maxdepth 1 -type f -iname '*.apk' -print0 | sort -z)
 
+      - name: Prepare high-resolution adaptive launcher source
+        run: |
+          set -euo pipefail
+          APK=$(find repo -maxdepth 1 -type f -iname '*CRICFy*.apk' -print -quit)
+          python - "$APK" <<'PY'
+          import sys, zipfile, io, shutil, tempfile, os
+          from pathlib import Path
+          from PIL import Image
+          from androguard.core.apk import APK
+          apk_path = Path(sys.argv[1])
+          parsed = APK(str(apk_path))
+          resources = parsed.get_android_resources()
+          configs = resources.get_resolved_res_configs(0x7F100001)
+          candidates = []
+          for config, value in configs:
+              if isinstance(value, str) and value.lower().endswith((".webp", ".png")):
+                  candidates.append((str(config), value))
+          if not candidates:
+              raise SystemExit("No bitmap found for exact ic_launcher_foreground resource")
+          # Select the actual largest bitmap, not the last resource-table entry.
+          with zipfile.ZipFile(apk_path, "r") as zin:
+              members = set(zin.namelist())
+              available = []
+              for config, path in candidates:
+                  if path not in members:
+                      continue
+                  try:
+                      with Image.open(io.BytesIO(zin.read(path))) as candidate:
+                          available.append((
+                              candidate.width * candidate.height,
+                              candidate.width,
+                              candidate.height,
+                              str(config),
+                              path,
+                          ))
+                  except Exception as exc:
+                      print(f"Skipping unreadable foreground {path}: {exc}")
+              if not available:
+                  raise SystemExit("No readable bitmap found for exact foreground resource")
+              pixels, width, height, config, source = max(available)
+              print("CRICFy foreground variants (pixels, WxH, config, path):")
+              for item in sorted(available, reverse=True):
+                  print(f"  {item[0]}, {item[1]}x{item[2]}, {item[3]}, {item[4]}")
+              foreground = Image.open(io.BytesIO(zin.read(source))).convert("RGBA")
+              # Adaptive icon background is the exact resource color #FFFFFFFF.
+              canvas = Image.new("RGBA", foreground.size, (255, 255, 255, 255))
+              canvas.alpha_composite(foreground)
+              out = io.BytesIO()
+              canvas.convert("RGB").save(out, format="PNG", optimize=True)
+              png = out.getvalue()
+              tmp = apk_path.with_suffix(".tmp.apk")
+              with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
+                  for item in zin.infolist():
+                      if item.filename != "res/dextv_launcher.png":
+                          zout.writestr(item, zin.read(item.filename))
+                  zout.writestr("res/dextv_launcher.png", png)
+          os.replace(tmp, apk_path)
+          print(f"Rendered highest-resolution adaptive icon: {source} ({width}x{height}, {pixels} pixels) -> res/dextv_launcher.png ({len(png)} bytes)")
+          PY
+
       - name: Repair invalid APK signatures
         env:
           KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
