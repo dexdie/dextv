@@ -428,7 +428,9 @@ jobs:
           set -euo pipefail
           python - <<'PY'
           import hashlib
+          import io
           import json
+          import zipfile
           from pathlib import Path
           from PIL import Image, ImageOps
 
@@ -445,6 +447,45 @@ jobs:
 
           def icon_file(icon_name):
               return repo / str(icon_name).lstrip("/")
+
+          def apk_icon_source(package_name):
+              # Read the launcher bitmap directly from the APK. F-Droid's
+              # icons-640 export can still be only 192px and may lose the
+              # larger pre-rendered adaptive artwork prepared above.
+              patterns = {
+                  "com.cricfytv.sports": "*CRICFy*.apk",
+                  "it.mediaset.infinitytv": "*MediasetInfinity*.apk",
+              }
+              pattern = patterns.get(package_name)
+              if not pattern:
+                  return None
+              apk_paths = sorted(repo.glob(pattern))
+              if not apk_paths:
+                  print(f"WARNING {package_name}: source APK not found for direct icon extraction")
+                  return None
+              with zipfile.ZipFile(apk_paths[0]) as archive:
+                  names = set(archive.namelist())
+                  if package_name == "com.cricfytv.sports":
+                      preferred = "res/dextv_launcher.png"
+                      if preferred in names:
+                          return archive.read(preferred), f"{apk_paths[0].name}:{preferred}"
+                  # Use Android's highest-density launcher bitmap for Mediaset.
+                  candidates = [
+                      name for name in names
+                      if name.startswith("res/mipmap-xxxhdpi")
+                      and name.endswith("/ic_launcher.png")
+                  ]
+                  if not candidates:
+                      candidates = [
+                          name for name in names
+                          if name.startswith("res/mipmap-")
+                          and name.endswith("/ic_launcher.png")
+                      ]
+                  if candidates:
+                      chosen = sorted(candidates)[-1]
+                      return archive.read(chosen), f"{apk_paths[0].name}:{chosen}"
+              print(f"WARNING {package_name}: no direct launcher bitmap found in APK")
+              return None
 
           for package_name, app in sorted(packages.items()):
               metadata = app.get("metadata", {}) if isinstance(app, dict) else {}
@@ -478,14 +519,26 @@ jobs:
                       for density in ("640", "480", "320", "240", "160")
                   ] + [path]
                   source_path = next((candidate for candidate in candidates if candidate.is_file()), path)
+                  direct_source = apk_icon_source(package_name)
 
                   if path not in updated_files:
                       try:
-                          with Image.open(source_path) as source:
+                          if direct_source:
+                              source_bytes, source_label = direct_source
+                              source_context = Image.open(io.BytesIO(source_bytes))
+                          else:
+                              source_label = str(source_path.relative_to(repo))
+                              source_context = Image.open(source_path)
+                          with source_context as source:
                               if source.width > 4096 or source.height > 4096:
                                   raise ValueError(f"source image exceeds 4096px: {source.size}")
                               source.load()
                               image = ImageOps.exif_transpose(source).convert("RGBA")
+                          # Remove transparent padding so the actual logo fills
+                          # the square instead of being enlarged with empty margins.
+                          alpha_bbox = image.getchannel("A").getbbox()
+                          if alpha_bbox:
+                              image = image.crop(alpha_bbox)
                           image.thumbnail((512, 512), Image.Resampling.LANCZOS)
                           canvas = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
                           canvas.alpha_composite(image, ((512-image.width)//2, (512-image.height)//2))
@@ -499,8 +552,9 @@ jobs:
                               len(data),
                           )
                           print(
-                              f"OK {package_name}: used {source_path.relative_to(repo)} "
-                              f"({image.width}x{image.height}) -> indexed 512x512 ({len(data)} bytes)"
+                              f"OK {package_name}: used {source_label} "
+                              f"({image.width}x{image.height} after transparent-padding crop) "
+                              f"-> indexed 512x512 ({len(data)} bytes)"
                           )
                           processed += 1
                       except Exception as exc:
