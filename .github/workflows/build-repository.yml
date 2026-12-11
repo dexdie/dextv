@@ -92,6 +92,25 @@ jobs:
                   # Prefer a pre-rendered high-resolution launcher PNG for any package.
                   with zipfile.ZipFile(apk_file) as zf:
                       members = set(zf.namelist())
+                      # TFLIX uses an obfuscated 512px launcher bitmap at the
+                      # APK root resource level. The generic XML resolver can
+                      # miss this non-standard resource, so bind it only to
+                      # TFLIX's exact package and never expose it to other apps.
+                      if apk.get("packageName") == "com.newapp.live":
+                          tflix_icon = next(
+                              (name for name in ("res/9T.png", "res/HN.png") if name in members),
+                              None,
+                          )
+                          if tflix_icon:
+                              apk["icons_src"] = {
+                                  density: tflix_icon
+                                  for density in ("65534", "640", "480", "320", "240", "160", "120")
+                              }
+                              logging.info(
+                                  "DexTV: selected TFLIX-only launcher artwork %s",
+                                  tflix_icon,
+                              )
+                              return apk
                       if "res/dextv_launcher.png" in members:
                           apk["icons_src"] = {
                               density: "res/dextv_launcher.png"
