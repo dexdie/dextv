@@ -250,7 +250,7 @@ jobs:
                               # tint, dimensions, animation controls) are not app artwork.
                               resource_ids = set()
                               for xml_line in xmltree.splitlines():
-                                  if re.search(r"\\bandroid:(?:drawable|src)\\b", xml_line):
+                                  if re.search(r"\bandroid:(?:drawable|src)\b", xml_line):
                                       resource_ids.update(
                                           value.lower()
                                           for value in re.findall(r"0x[0-9a-fA-F]{8}", xml_line)
@@ -618,7 +618,7 @@ jobs:
                           with urllib.request.urlopen(proxy_request, timeout=25) as response:
                               proxy_page = response.read().decode("utf-8", errors="replace")
                           matches = re.findall(
-                              r"https?://play-lh\\.googleusercontent\\.com/[^\\s)\\\"'<>]+",
+                              r'https?://play-lh\.googleusercontent\.com/[^\s)"]+',
                               proxy_page,
                           )
                           image_url = matches[0].rstrip(".,;") if matches else None
