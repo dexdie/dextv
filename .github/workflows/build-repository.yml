@@ -577,6 +577,8 @@ jobs:
           def icon_file(icon_name):
               return repo / str(icon_name).lstrip("/")
 
+          # Google Play is the primary artwork source for curated apps;
+          # APK extraction and verified mirrors are isolated fallbacks.
           class PlayStoreImageParser(HTMLParser):
               def __init__(self):
                   super().__init__()
