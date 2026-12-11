@@ -625,22 +625,43 @@ jobs:
                               from PIL import ImageChops
                               rgb = image.convert("RGB")
                               background_rgb = rgb.getpixel((0, 0))
-                              background = Image.new("RGB", rgb.size, background_rgb)
-                              foreground_mask = ImageChops.difference(rgb, background).convert("L")
-                              foreground_mask = foreground_mask.point(
-                                  lambda value: 255 if value > 20 else 0
-                              )
-                              artwork_bbox = foreground_mask.getbbox()
+                              if package_name == "it.mediaset.infinitytv":
+                                  # The Play icon has a dark gradient background.
+                                  # Comparing against one corner mistakes that
+                                  # gradient for artwork. Detect the bright white
+                                  # lettering and saturated Infinity mark instead.
+                                  import numpy as np
+                                  pixels = np.asarray(rgb)
+                                  maximum = pixels.max(axis=2)
+                                  minimum = pixels.min(axis=2)
+                                  saturation = maximum - minimum
+                                  visible = (maximum > 90) | (saturation > 55)
+                                  ys, xs = np.where(visible)
+                                  artwork_bbox = (
+                                      int(xs.min()), int(ys.min()),
+                                      int(xs.max()) + 1, int(ys.max()) + 1
+                                  ) if len(xs) else None
+                                  # Match RaiPlay's visible logo width, not the
+                                  # dark square artwork's outer dimensions.
+                                  target_width = 374
+                              else:
+                                  background = Image.new("RGB", rgb.size, background_rgb)
+                                  foreground_mask = ImageChops.difference(rgb, background).convert("L")
+                                  foreground_mask = foreground_mask.point(
+                                      lambda value: 255 if value > 20 else 0
+                                  )
+                                  artwork_bbox = foreground_mask.getbbox()
+                                  target_width = 400
                               if artwork_bbox:
                                   left, top, right, bottom = artwork_bbox
-                                  pad = max(4, int(max(right-left, bottom-top) * 0.035))
+                                  pad = 4 if package_name == "it.mediaset.infinitytv" else max(4, int(max(right-left, bottom-top) * 0.035))
                                   artwork_bbox = (
                                       max(0, left-pad), max(0, top-pad),
                                       min(image.width, right+pad),
                                       min(image.height, bottom+pad),
                                   )
                                   image = image.crop(artwork_bbox)
-                              scale = min(400 / image.width, 400 / image.height)
+                              scale = min(target_width / image.width, 400 / image.height)
                               image = image.resize(
                                   (
                                       max(1, round(image.width * scale)),
