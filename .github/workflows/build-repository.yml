@@ -753,9 +753,13 @@ jobs:
                   # F-Droid may have no icon record for vector/adaptive-only APKs.
                   # Create an index entry from the same package-ID-first source chain
                   # instead of silently publishing a missing or stale placeholder.
-                  recovered_source = apk_icon_source(package_name)
+                  try:
+                      recovered_source = apk_icon_source(package_name)
+                  except Exception as exc:
+                      recovered_source = None
+                      print(f"WARNING {package_name}: icon recovery failed safely: {type(exc).__name__}: {exc}")
                   if not recovered_source:
-                      print(f"SKIP {package_name}: no indexed icon or verified fallback")
+                      print(f"INFO {package_name}: no icon available; keeping app in index")
                       skipped += 1
                       continue
                   generated_name = f"/icons/{package_name}.png"
@@ -803,7 +807,20 @@ jobs:
                                   break
                       except Exception:
                           continue
-                  direct_source = apk_icon_source(package_name)
+                  # Only curated apps may replace APK artwork with store artwork.
+                  # Generic apps use their own extracted launcher icon and do not
+                  # trigger network lookups by package ID.
+                  direct_source = None
+                  if package_name in {
+                      "it.rainet.androidtv",
+                      "it.mediaset.infinitytv",
+                      "com.spocky.projengmenu",
+                      "com.newapp.live",
+                  }:
+                      try:
+                          direct_source = apk_icon_source(package_name)
+                      except Exception as exc:
+                          print(f"WARNING {package_name}: curated icon lookup failed safely: {type(exc).__name__}: {exc}")
 
                   if path not in updated_files:
                       try:
@@ -890,7 +907,11 @@ jobs:
                           )
                           processed += 1
                       except Exception as exc:
-                          raise SystemExit(f"Icon normalization failed for {package_name} ({source_path}): {exc}")
+                          # A bad icon is isolated to this package; never fail the
+                          # repository build or discard its APK/index entry.
+                          print(f"WARNING {package_name}: icon normalization skipped safely ({source_path}): {type(exc).__name__}: {exc}")
+                          skipped += 1
+                          continue
 
                   name, digest, size = updated_files[path]
                   record["name"] = name
