@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment_attempt_3.outputs.page_url || steps.deployment_attempt_2.outputs.page_url || steps.deployment_attempt_1.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
       - name: Checkout
@@ -406,6 +406,25 @@ jobs:
             fi
           done < <(find repo -maxdepth 1 -type f -iname '*.apk' -print0 | sort -z)
 
+      - name: Inspect Tflix launcher icon resources
+        run: |
+          set -euo pipefail
+          APK=$(find repo -maxdepth 1 -type f -iname 'tflix*.apk' -print -quit)
+          if [ -n "$APK" ]; then
+            AAPT=$(find /usr/local/lib/android/sdk/build-tools -type f -name aapt 2>/dev/null | sort -V | tail -n 1)
+            echo "Tflix APK: $APK"
+            "$AAPT" dump badging "$APK" | grep -E "^(package:|application:|application-icon)" || true
+            python - "$APK" <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              for n in z.namelist():
+                  if n.startswith(("res/mipmap", "res/drawable", "assets/")) and n.lower().endswith((".png", ".webp", ".jpg", ".jpeg")):
+                      print("TFLIX_BITMAP:", n)
+          PY
+          else
+            echo "Tflix APK not present in repo/"
+          fi
+
       - name: Generate signed F-Droid indexes
         run: fdroid update --create-metadata
 
@@ -703,28 +722,8 @@ jobs:
         with:
           path: public/
 
-      - name: Publish GitHub Pages (attempt 1)
-        id: deployment_attempt_1
-        uses: actions/deploy-pages@v4
-        continue-on-error: true
-
-      - name: Wait before Pages deployment retry 2
-        if: steps.deployment_attempt_1.outcome == 'failure'
-        run: sleep 20
-
-      - name: Publish GitHub Pages (attempt 2)
-        id: deployment_attempt_2
-        if: steps.deployment_attempt_1.outcome == 'failure'
-        uses: actions/deploy-pages@v4
-        continue-on-error: true
-
-      - name: Wait before Pages deployment retry 3
-        if: steps.deployment_attempt_2.outcome == 'failure'
-        run: sleep 40
-
-      - name: Publish GitHub Pages (attempt 3)
-        id: deployment_attempt_3
-        if: steps.deployment_attempt_2.outcome == 'failure'
+      - name: Publish GitHub Pages
+        id: deployment
         uses: actions/deploy-pages@v4
 
       - name: Verify published repository files
