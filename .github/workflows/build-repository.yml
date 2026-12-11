@@ -555,6 +555,8 @@ jobs:
           import json
           import re
           import zipfile
+          import glob
+          import subprocess
           from pathlib import Path
           from PIL import Image, ImageOps
 
@@ -697,7 +699,7 @@ jobs:
                           # Flicky shows comparable logo sizes.
                           canvas_background = (0, 0, 0, 0)
                           if package_name == "it.mediaset.infinitytv":
-                              # Use the complete official Google Play artwork as-is.
+                              # Keep this app's complete square artwork as-is.
                               # Do not crop the dark background or rescale the visible
                               # lettering: Flicky should receive the original square icon.
                               image.thumbnail((512, 512), Image.Resampling.LANCZOS)
