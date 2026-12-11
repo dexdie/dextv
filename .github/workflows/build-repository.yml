@@ -470,6 +470,7 @@ jobs:
           import io
           import json
           import zipfile
+          import urllib.request
           from pathlib import Path
           from PIL import Image, ImageOps
 
@@ -488,9 +489,31 @@ jobs:
               return repo / str(icon_name).lstrip("/")
 
           def apk_icon_source(package_name):
-              # Read the launcher bitmap directly from the APK. F-Droid's
-              # icons-640 export can still be only 192px and may lose the
-              # larger pre-rendered adaptive artwork prepared above.
+              # Prefer the clean, official Google Play TV listing artwork for
+              # Mediaset. This is a separate original asset, not a retouched
+              # version of the APK icon that carries the NEW badge.
+              if package_name == "it.mediaset.infinitytv":
+                  play_icon_url = (
+                      "https://play-lh.googleusercontent.com/"
+                      "CKSYsgxnPYNSXckVx_CcEBYscXr1_HODYmqWTahDCIM_z3Cq8ThmjJVEcJnx-PJmbouhHmJ0vZGWp_C7bEVmDg=w240-h480"
+                  )
+                  try:
+                      request = urllib.request.Request(
+                          play_icon_url,
+                          headers={"User-Agent": "Mozilla/5.0"},
+                      )
+                      with urllib.request.urlopen(request, timeout=30) as response:
+                          data = response.read()
+                      with Image.open(io.BytesIO(data)) as check:
+                          check.verify()
+                      print("DexTV: selected clean official Google Play TV icon for Mediaset")
+                      return data, "Google Play official Mediaset Infinity TV icon"
+                  except Exception as exc:
+                      print(f"WARNING Mediaset Google Play icon download failed: {exc}")
+
+              # Otherwise read the launcher bitmap directly from the APK.
+              # F-Droid's icons-640 export can still be only 192px and may
+              # lose the larger pre-rendered adaptive artwork prepared above.
               patterns = {
                   "com.cricfytv.sports": "*CRICFy*.apk",
                   "it.mediaset.infinitytv": "*MediasetInfinity*.apk",
@@ -619,35 +642,6 @@ jobs:
                               foreground_mask = foreground_mask.point(
                                   lambda value: 255 if value > 20 else 0
                               )
-                              # The bundled artwork includes a red "NEW" badge
-                              # above the actual Mediaset logo. Remove that badge
-                              # from the crop detection so it is not part of the
-                              # repository launcher icon.
-                              red_pixels = [
-                                  (x, y)
-                                  for y in range(rgb.height)
-                                  for x in range(rgb.width)
-                                  if (
-                                      (pixel := rgb.getpixel((x, y)))[0] > 180
-                                      and pixel[1] < 80
-                                      and pixel[2] < 80
-                                  )
-                              ]
-                              if red_pixels:
-                                  from PIL import ImageDraw
-                                  badge_left = min(x for x, _ in red_pixels)
-                                  badge_top = min(y for _, y in red_pixels)
-                                  badge_right = max(x for x, _ in red_pixels)
-                                  badge_bottom = max(y for _, y in red_pixels)
-                                  ImageDraw.Draw(foreground_mask).rectangle(
-                                      (
-                                          max(0, badge_left - 3),
-                                          max(0, badge_top - 3),
-                                          min(rgb.width - 1, badge_right + 3),
-                                          min(rgb.height - 1, badge_bottom + 3),
-                                      ),
-                                      fill=0,
-                                  )
                               artwork_bbox = foreground_mask.getbbox()
                               if artwork_bbox:
                                   left, top, right, bottom = artwork_bbox
