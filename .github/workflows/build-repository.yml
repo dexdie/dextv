@@ -574,6 +574,31 @@ jobs:
                   except Exception as exc:
                       print(f"WARNING {package_name} Google Play icon download failed: {exc}")
 
+              # TFLIX's best launcher artwork is a 512px PNG stored under
+              # an obfuscated resource name. F-Droid's generic icon extraction
+              # can leave only a small thumbnail in /icons/, so read the APK
+              # source directly, just as we do for the other curated icons.
+              if package_name == "com.newapp.live":
+                  apk_paths = sorted(repo.glob("*TFLIX*.apk"))
+                  if not apk_paths:
+                      apk_paths = sorted(repo.glob("*.apk"))
+                  for apk_path in apk_paths:
+                      with zipfile.ZipFile(apk_path) as archive:
+                          names = set(archive.namelist())
+                          chosen = next(
+                              (name for name in ("res/9T.png", "res/HN.png") if name in names),
+                              None,
+                          )
+                          if chosen:
+                              with Image.open(io.BytesIO(archive.read(chosen))) as check:
+                                  check.verify()
+                              print(
+                                  f"DexTV: selected full-resolution TFLIX artwork "
+                                  f"{apk_path.name}:{chosen}"
+                              )
+                              return archive.read(chosen), f"{apk_path.name}:{chosen}"
+                  print("WARNING TFLIX: original 512px launcher artwork not found in APK")
+
               # For apps without an official Play artwork override, use the
               # highest-resolution icon already extracted by F-Droid from the APK.
               # Launcher XML resolution and bitmap fallbacks are handled once,
