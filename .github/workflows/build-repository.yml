@@ -65,6 +65,8 @@ jobs:
           import logging
           import re
           import zipfile
+          import glob
+          import subprocess
           from PIL import Image
 
           # Allow exactly 4096x4096 pixels; keep Pillow's decompression-bomb
@@ -571,14 +573,28 @@ jobs:
               return repo / str(icon_name).lstrip("/")
 
           def apk_icon_source(package_name):
-              # Last-resort recovery is local-only: inspect APKs whose filename
-              # identifies TFLIX and use its known obfuscated launcher bitmap.
-              # No package-ID-based storefront requests or remote artwork lookups.
-              for apk_path in sorted(
-                  path for path in repo.glob("*.apk")
-                  if "tflix" in path.name.lower()
-              ):
+              # Last-resort recovery is local-only. A candidate APK must first
+              # identify itself as the exact package currently being indexed;
+              # filenames and resource names alone are never sufficient.
+              aapt_candidates = sorted(
+                  glob.glob("/usr/local/lib/android/sdk/build-tools/*/aapt")
+              )
+              aapt = aapt_candidates[-1] if aapt_candidates else None
+              if not aapt:
+                  return None
+              for apk_path in sorted(repo.glob("*.apk")):
+                  if "tflix" not in apk_path.name.lower():
+                      continue
                   try:
+                      badging = subprocess.run(
+                          [aapt, "dump", "badging", str(apk_path)],
+                          check=True, capture_output=True, text=True, timeout=20,
+                      ).stdout
+                      package_match = re.search(
+                          r"^package: name='([^']+)'", badging, re.MULTILINE
+                      )
+                      if not package_match or package_match.group(1) != package_name:
+                          continue
                       with zipfile.ZipFile(apk_path) as archive:
                           names = set(archive.namelist())
                           chosen = next(
@@ -589,12 +605,13 @@ jobs:
                               continue
                           data = archive.read(chosen)
                       with Image.open(io.BytesIO(data)) as check:
+                          width, height = check.size
                           check.verify()
-                          if check.width < 64 or check.height < 64 or max(check.size) > 4096:
-                              raise ValueError(f"unsuitable TFLIX artwork dimensions: {check.size}")
+                      if width < 64 or height < 64 or max(width, height) > 4096:
+                          raise ValueError(f"unsuitable launcher artwork dimensions: {width}x{height}")
                       print(
-                          f"DexTV: selected local TFLIX launcher artwork "
-                          f"{apk_path.name}:{chosen}"
+                          f"DexTV: selected verified local launcher artwork "
+                          f"{apk_path.name}:{chosen} for {package_name}"
                       )
                       return data, f"{apk_path.name}:{chosen}"
                   except Exception as exc:
