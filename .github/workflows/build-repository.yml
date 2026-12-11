@@ -602,8 +602,46 @@ jobs:
                           alpha_bbox = image.getchannel("A").getbbox()
                           if alpha_bbox:
                               image = image.crop(alpha_bbox)
-                          image.thumbnail((512, 512), Image.Resampling.LANCZOS)
-                          canvas = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
+
+                          # Mediaset's bundled 320px icon has an opaque black
+                          # background, so alpha trimming cannot find the logo.
+                          # Detect pixels that differ from the corner background,
+                          # crop to the actual artwork, then size it to the same
+                          # visible width as the Rai launcher mark. Keep the
+                          # original black background on the final square.
+                          canvas_background = (0, 0, 0, 0)
+                          if package_name == "it.mediaset.infinitytv":
+                              from PIL import ImageChops
+                              rgb = image.convert("RGB")
+                              background_rgb = rgb.getpixel((0, 0))
+                              background = Image.new("RGB", rgb.size, background_rgb)
+                              foreground_mask = ImageChops.difference(rgb, background).convert("L")
+                              foreground_mask = foreground_mask.point(
+                                  lambda value: 255 if value > 20 else 0
+                              )
+                              artwork_bbox = foreground_mask.getbbox()
+                              if artwork_bbox:
+                                  left, top, right, bottom = artwork_bbox
+                                  pad = max(4, int(max(right-left, bottom-top) * 0.035))
+                                  artwork_bbox = (
+                                      max(0, left-pad), max(0, top-pad),
+                                      min(image.width, right+pad),
+                                      min(image.height, bottom+pad),
+                                  )
+                                  image = image.crop(artwork_bbox)
+                              target_width = 400
+                              target_height = max(
+                                  1, round(image.height * target_width / image.width)
+                              )
+                              image = image.resize(
+                                  (target_width, target_height),
+                                  Image.Resampling.LANCZOS,
+                              )
+                              canvas_background = (*background_rgb, 255)
+                          else:
+                              image.thumbnail((512, 512), Image.Resampling.LANCZOS)
+
+                          canvas = Image.new("RGBA", (512, 512), canvas_background)
                           canvas.alpha_composite(image, ((512-image.width)//2, (512-image.height)//2))
                           canvas.save(path, format="PNG", optimize=True)
                           data = path.read_bytes()
