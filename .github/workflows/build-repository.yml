@@ -1,4 +1,5 @@
 # Manual rebuild: a workflow_dispatch run regenerates all F-Droid indexes from incoming/*.apk.
+# Each fresh run publishes one uniquely scoped Pages artifact; avoid retrying deploy-only jobs.
 name: Build and publish DexTV F-Droid repository
 
 on:
