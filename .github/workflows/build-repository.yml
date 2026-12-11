@@ -690,7 +690,7 @@ jobs:
               # This is consulted only after the package-ID Play Store lookup.
               alternative_icons = {
                   "com.spocky.projengmenu": (
-                      "https://appteka.store/get/e2Up1_E-CKFD00Tq-a124NwxtqWwtVOobPFIbwfaJjW1B_l2mI1ndo6aguXao7-jHxiEmrlIBI-0oB8yadLfRonr-A%3D%3D/ab0109b41103f534c178ad4610e48627ab608d7d.png"
+                      "https://img.utdstc.com/icon/93d/817/93d817e280a704c2d665bb4d704d73fcfbc4657ade6bec6d54913b643d601493:600"
                   ),
               }
               alternative_url = alternative_icons.get(package_name)
