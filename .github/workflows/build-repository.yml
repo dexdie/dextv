@@ -9,6 +9,8 @@ on:
       - "incoming/**"
       - "config.yml"
       - ".github/workflows/build-repository.yml"
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -30,6 +32,56 @@ jobs:
     steps:
       - name: Scarica il repository
         uses: actions/checkout@v4
+
+      - name: Scarica gli APK da GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p incoming
+          release_dir="$RUNNER_TEMP/dextv-release-apks"
+          mkdir -p "$release_dir"
+
+          # Import every APK attached to a published release on each build.
+          # Prefix filenames with the release tag to avoid collisions between releases.
+          while IFS= read -r tag; do
+            [ -n "$tag" ] || continue
+            mapfile -t assets < <(
+              gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets \
+                --jq '.assets[] | select(.name | ascii_downcase | endswith(".apk")) | .name'
+            )
+            [ "${#assets[@]}" -gt 0 ] || continue
+
+            safe_tag="$(printf '%s' "$tag" | sed 's/[^A-Za-z0-9._-]/-/g')"
+            for asset in "${assets[@]}"; do
+              gh release download "$tag" --repo "$GITHUB_REPOSITORY" \
+                --pattern "$asset" --dir "$release_dir"
+              source="$release_dir/$asset"
+              target="incoming/release-${safe_tag}-${asset}"
+
+              # Avoid indexing the same APK twice if it is already present in incoming/.
+              digest="$(sha256sum "$source" | cut -d ' ' -f 1)"
+              duplicate=false
+              for existing in incoming/*.apk; do
+                [ -f "$existing" ] || continue
+                if [ "$(sha256sum "$existing" | cut -d ' ' -f 1)" = "$digest" ]; then
+                  duplicate=true
+                  break
+                fi
+              done
+              if [ "$duplicate" = true ]; then
+                echo "SKIP duplicate release APK: $tag / $asset"
+              else
+                cp "$source" "$target"
+                echo "Imported release APK: $tag / $asset"
+              fi
+              rm -f "$source"
+            done
+          done < <(
+            gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 \
+              --json tagName --jq '.[].tagName'
+          )
+
 
       - name: Prepara Java per F-Droid
         uses: actions/setup-java@v4
