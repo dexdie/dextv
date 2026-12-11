@@ -194,10 +194,15 @@ jobs:
                           qualifiers = match.group(1) or ""
                           density = _dextv_density(qualifiers)
                           stem = match.group(2).lower()
+                          # Never treat arbitrary drawable assets (arrows, buttons,
+                          # checkboxes, player controls) as an application icon.
+                          # Accept only conventional launcher filenames here; the
+                          # declared adaptive-icon XML is resolved separately above.
+                          if stem not in {"ic_launcher", "ic_launcher_round", "launcher", "icon"}:
+                              continue
                           priority = (
                               0 if stem == "ic_launcher" else
-                              1 if stem == "ic_launcher_round" else
-                              2 if stem in {"launcher", "icon"} else 3
+                              1 if stem == "ic_launcher_round" else 2
                           )
                           candidates.append((priority, density, name))
 
@@ -240,10 +245,16 @@ jobs:
                                   [aapt, "dump", "xmltree", str(apk_file), xml_path],
                                   check=True, capture_output=True, text=True
                               ).stdout
-                              resource_ids = {
-                                  value.lower()
-                                  for value in re.findall(r"0x[0-9a-fA-F]{8}", xmltree)
-                              }
+                              # Only drawable/src attributes define visual layers of
+                              # launcher XML. Other resource IDs in the XML tree (theme,
+                              # tint, dimensions, animation controls) are not app artwork.
+                              resource_ids = set()
+                              for xml_line in xmltree.splitlines():
+                                  if re.search(r"\\bandroid:(?:drawable|src)\\b", xml_line):
+                                      resource_ids.update(
+                                          value.lower()
+                                          for value in re.findall(r"0x[0-9a-fA-F]{8}", xml_line)
+                                      )
                               for resource_id in resource_ids:
                                   for resource_path in resource_files.get(resource_id, []):
                                       if resource_path.lower().endswith((".png", ".webp")):
@@ -344,7 +355,7 @@ jobs:
                                   "launcher", "icon"
                               }
                           ]
-                          matching = preferred or candidates
+                          matching = preferred
                       if not matching:
                           logging.warning(
                               "DexTV: no PNG fallback found for XML icon %s",
@@ -587,6 +598,7 @@ jobs:
                               "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) "
                                             "AppleWebKit/537.36 Chrome/131.0 Safari/537.36",
                               "Accept-Language": f"{language}-{country},{language};q=0.9",
+                              "Referer": "https://www.google.com/",
                           },
                       )
                       with urllib.request.urlopen(request, timeout=20) as response:
@@ -594,6 +606,22 @@ jobs:
                       parser = PlayStoreImageParser()
                       parser.feed(page)
                       image_url = parser.image_url
+                      if not image_url or "play-lh.googleusercontent.com" not in image_url:
+                          # GitHub runners can be rate-limited by Play's storefront.
+                          # Retry the same exact package listing through a text proxy,
+                          # then accept only an image hosted by Google's Play CDN.
+                          proxy_url = "https://r.jina.ai/" + url
+                          proxy_request = urllib.request.Request(
+                              proxy_url,
+                              headers={"User-Agent": "Mozilla/5.0"},
+                          )
+                          with urllib.request.urlopen(proxy_request, timeout=25) as response:
+                              proxy_page = response.read().decode("utf-8", errors="replace")
+                          matches = re.findall(
+                              r"https?://play-lh\\.googleusercontent\\.com/[^\\s)\\\"'<>]+",
+                              proxy_page,
+                          )
+                          image_url = matches[0].rstrip(".,;") if matches else None
                       if not image_url or "play-lh.googleusercontent.com" not in image_url:
                           continue
                       # Ask Google for a large rendition of the store artwork.
@@ -792,14 +820,11 @@ jobs:
                               alpha_bbox = image.getchannel("A").getbbox()
                               if alpha_bbox:
                                   image = image.crop(alpha_bbox)
-                              if image.width < 32 or image.height < 32:
-                                  print(
-                                      f"SKIP {package_name} [{locale}]: "
-                                      f"APK artwork is too small ({image.width}x{image.height}); "
-                                      "refusing to enlarge a tiny icon"
+                              if image.width < 64 or image.height < 64:
+                                  raise ValueError(
+                                      f"refusing invalid tiny icon {image.width}x{image.height}; "
+                                      "no reliable Play Store or declared launcher artwork was found"
                                   )
-                                  skipped += 1
-                                  continue
                               image.thumbnail((512, 512), Image.Resampling.LANCZOS)
 
                           canvas = Image.new("RGBA", (512, 512), canvas_background)
