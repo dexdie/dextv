@@ -110,7 +110,7 @@ jobs:
                       # APK root resource level. The generic XML resolver can
                       # miss this non-standard resource, so bind it only to
                       # TFLIX's exact package and never expose it to other apps.
-                      if apk.get("packageName") == "com.newapp.live":
+                      if "tflix" in str(apk_file).lower():
                           tflix_icon = next(
                               (name for name in ("res/9T.png", "res/HN.png") if name in members),
                               None,
