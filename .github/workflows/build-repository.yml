@@ -685,6 +685,34 @@ jobs:
                   except Exception as exc:
                       print(f"WARNING {package_name} cached Play artwork failed: {exc}")
 
+              # Last-resort verified artwork mirror for apps whose Play listing
+              # blocks automated requests and whose APK declares a vector-only icon.
+              # This is consulted only after the package-ID Play Store lookup.
+              alternative_icons = {
+                  "com.spocky.projengmenu": (
+                      "https://appteka.store/get/e2Up1_E-CKFD00Tq-a124NwxtqWwtVOobPFIbwfaJjW1B_l2mI1ndo6aguXao7-jHxiEmrlIBI-0oB8yadLfRonr-A%3D%3D/ab0109b41103f534c178ad4610e48627ab608d7d.png"
+                  ),
+              }
+              alternative_url = alternative_icons.get(package_name)
+              if alternative_url:
+                  try:
+                      request = urllib.request.Request(
+                          alternative_url, headers={"User-Agent": "Mozilla/5.0"}
+                      )
+                      with urllib.request.urlopen(request, timeout=20) as response:
+                          data = response.read()
+                      with Image.open(io.BytesIO(data)) as check:
+                          width, height = check.size
+                          check.verify()
+                      if width >= 128 and height >= 128 and max(width, height) <= 4096:
+                          print(
+                              f"DexTV: using verified alternative artwork for "
+                              f"{package_name} ({width}x{height})"
+                          )
+                          return data, f"verified alternative icon ({package_name})"
+                  except Exception as exc:
+                      print(f"WARNING {package_name} alternative artwork failed: {exc}")
+
               # TFLIX's best launcher artwork is a 512px PNG stored under
               # an obfuscated resource name. F-Droid's generic icon extraction
               # can leave only a small thumbnail in /icons/, so read the APK
@@ -719,10 +747,27 @@ jobs:
           for package_name, app in sorted(packages.items()):
               metadata = app.get("metadata", {}) if isinstance(app, dict) else {}
               icons = metadata.get("icon", {})
-              if not isinstance(icons, dict) or not icons:
-                  print(f"SKIP {package_name}: no indexed icon")
-                  skipped += 1
-                  continue
+              if not isinstance(icons, dict):
+                  icons = {}
+              if not icons:
+                  # F-Droid may have no icon record for vector/adaptive-only APKs.
+                  # Create an index entry from the same package-ID-first source chain
+                  # instead of silently publishing a missing or stale placeholder.
+                  recovered_source = apk_icon_source(package_name)
+                  if not recovered_source:
+                      print(f"SKIP {package_name}: no indexed icon or verified fallback")
+                      skipped += 1
+                      continue
+                  generated_name = f"/icons/{package_name}.png"
+                  generated_path = icon_file(generated_name)
+                  generated_path.parent.mkdir(parents=True, exist_ok=True)
+                  generated_path.write_bytes(recovered_source[0])
+                  icons = {"en-US": {"name": generated_name}}
+                  metadata["icon"] = icons
+                  print(
+                      f"DexTV: created missing icon record for {package_name} "
+                      f"from {recovered_source[1]}"
+                  )
 
               records = [
                   (locale, record) for locale, record in icons.items()
