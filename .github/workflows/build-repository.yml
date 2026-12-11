@@ -597,7 +597,7 @@ jobs:
                       if not image_url or "play-lh.googleusercontent.com" not in image_url:
                           continue
                       # Ask Google for a large rendition of the store artwork.
-                      image_url = re.sub(r"=w\\d+(-h\\d+)?(?:-[^?]*)?$", "=w512", image_url)
+                      image_url = re.sub(r"=w\d+(-h\d+)?(?:-[^?]*)?$", "=w512", image_url)
                       image_request = urllib.request.Request(
                           image_url, headers={"User-Agent": "Mozilla/5.0"}
                       )
