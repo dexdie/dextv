@@ -374,9 +374,21 @@ jobs:
               for item in sorted(available, reverse=True):
                   print(f"  {item[0]}, {item[1]}x{item[2]}, {item[3]}, {item[4]}")
               foreground = Image.open(io.BytesIO(zin.read(source))).convert("RGBA")
-              # Adaptive icon background is the exact resource color #FFFFFFFF.
-              canvas = Image.new("RGBA", foreground.size, (255, 255, 255, 255))
-              canvas.alpha_composite(foreground)
+              # Adaptive foregrounds reserve transparent safety margins for
+              # Android's launcher mask. DexTV displays a square repository
+              # icon, so crop those margins and enlarge the artwork itself.
+              alpha_bbox = foreground.getchannel("A").getbbox()
+              if alpha_bbox:
+                  foreground = foreground.crop(alpha_bbox)
+              canvas = Image.new("RGBA", (width, height), (255, 255, 255, 255))
+              foreground.thumbnail(
+                  (int(width * 0.94), int(height * 0.94)),
+                  Image.Resampling.LANCZOS,
+              )
+              canvas.alpha_composite(
+                  foreground,
+                  ((width - foreground.width) // 2, (height - foreground.height) // 2),
+              )
               out = io.BytesIO()
               canvas.convert("RGB").save(out, format="PNG", optimize=True)
               png = out.getvalue()
