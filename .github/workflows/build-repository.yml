@@ -113,7 +113,7 @@ jobs:
                       glob.glob("/usr/local/lib/android/sdk/build-tools/*/aapt")
                   )
                   aapt = aapt_candidates[-1] if aapt_candidates else None
-                  xml_launcher_declared = False
+                  xml_launcher_paths = []
                   if aapt:
                       try:
                           output = subprocess.run(
@@ -128,8 +128,8 @@ jobs:
                               if match:
                                   icon_path = match.group(2)
                                   if icon_path.lower().endswith(".xml"):
-                                      xml_launcher_declared = True
-                                  elif icon_path.lower().endswith(".png"):
+                                      xml_launcher_paths.append(icon_path)
+                                  elif icon_path.lower().endswith((".png", ".webp")):
                                       resolved[match.group(1)] = icon_path
                           if resolved:
                               with zipfile.ZipFile(apk_file) as zf:
@@ -171,32 +171,86 @@ jobs:
                           )
                           candidates.append((priority, density, name))
 
-                  if not candidates and xml_launcher_declared:
-                      # Some APKs store the bitmap referenced by their launcher
-                      # XML directly in res/ with an obfuscated filename. Only
-                      # use this fallback when aapt confirms the app icon is XML;
-                      # this avoids mistaking splash/screenshots for launcher art
-                      # in ordinary APKs. Prefer the largest valid root-level PNG.
-                      with zipfile.ZipFile(apk_file) as zf:
-                          root_pngs = []
-                          for name in zf.namelist():
-                              if not re.fullmatch(r"res/[^/]+\.png", name, re.IGNORECASE):
+                  if not candidates and xml_launcher_paths and aapt:
+                      # Resolve only bitmap resources referenced by the launcher
+                      # XML. Never guess from unrelated root PNGs (often splash art).
+                      try:
+                          resource_dump = subprocess.run(
+                              [aapt, "dump", "resources", str(apk_file)],
+                              check=True, capture_output=True, text=True
+                          ).stdout
+                          resource_files = {}
+                          current_resource = None
+                          for line in resource_dump.splitlines():
+                              resource_match = re.match(
+                                  r"\s*resource\s+(0x[0-9a-fA-F]+)", line
+                              )
+                              if resource_match:
+                                  current_resource = resource_match.group(1).lower()
                                   continue
-                              try:
-                                  from PIL import Image
-                                  import io
-                                  with Image.open(io.BytesIO(zf.read(name))) as image:
-                                      if image.width >= 128 and image.height >= 128:
-                                          root_pngs.append((image.width * image.height, name))
-                              except Exception:
+                              file_match = re.search(
+                                  r"\(file\)\s+(res/[^\s)]+)", line
+                              )
+                              if current_resource and file_match:
+                                  resource_files.setdefault(current_resource, []).append(
+                                      file_match.group(1)
+                                  )
+
+                          pending_xml = list(xml_launcher_paths)
+                          visited_xml = set()
+                          referenced_bitmaps = set()
+                          while pending_xml:
+                              xml_path = pending_xml.pop()
+                              if xml_path in visited_xml:
                                   continue
-                      if root_pngs:
-                          root_pngs.sort(key=lambda item: (-item[0], item[1]))
-                          chosen = root_pngs[0][1]
-                          candidates.append((3, 160, chosen))
-                          logging.info(
-                              "DexTV: XML launcher has no named bitmap; using largest root resource %s for %s",
-                              chosen, apk.get("packageName", apk_file),
+                              visited_xml.add(xml_path)
+                              if xml_path not in members:
+                                  continue
+                              xmltree = subprocess.run(
+                                  [aapt, "dump", "xmltree", str(apk_file), xml_path],
+                                  check=True, capture_output=True, text=True
+                              ).stdout
+                              resource_ids = {
+                                  value.lower()
+                                  for value in re.findall(r"0x[0-9a-fA-F]{8}", xmltree)
+                              }
+                              for resource_id in resource_ids:
+                                  for resource_path in resource_files.get(resource_id, []):
+                                      if resource_path.lower().endswith((".png", ".webp")):
+                                          referenced_bitmaps.add(resource_path)
+                                      elif resource_path.lower().endswith(".xml"):
+                                          pending_xml.append(resource_path)
+
+                          valid_bitmaps = []
+                          with zipfile.ZipFile(apk_file) as zf:
+                              for name in sorted(referenced_bitmaps):
+                                  if name not in members:
+                                      continue
+                                  try:
+                                      from PIL import Image
+                                      import io
+                                      with Image.open(io.BytesIO(zf.read(name))) as image:
+                                          if image.width >= 64 and image.height >= 64:
+                                              valid_bitmaps.append((image.width * image.height, name))
+                                  except Exception:
+                                      continue
+                          if valid_bitmaps:
+                              valid_bitmaps.sort(key=lambda item: (-item[0], item[1]))
+                              chosen = valid_bitmaps[0][1]
+                              candidates.append((0, 640, chosen))
+                              logging.info(
+                                  "DexTV: resolved launcher XML to referenced bitmap %s for %s",
+                                  chosen, apk.get("packageName", apk_file),
+                              )
+                          else:
+                              logging.warning(
+                                  "DexTV: launcher XML references no resolvable bitmap for %s; refusing unrelated PNG fallback",
+                                  apk.get("packageName", apk_file),
+                              )
+                      except Exception as exc:
+                          logging.warning(
+                              "DexTV: launcher XML resource resolution failed for %s: %s",
+                              apk.get("packageName", apk_file), exc,
                           )
 
                   if candidates:
