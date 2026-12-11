@@ -685,7 +685,7 @@ jobs:
                   except Exception as exc:
                       print(f"WARNING {package_name} cached Play artwork failed: {exc}")
 
-              # Last-resort verified artwork mirror for apps whose Play listing
+              # Last-resort verified mirror for artwork matching the app's Play Store listing, when Play itself blocks the runner
               # blocks automated requests and whose APK declares a vector-only icon.
               # This is consulted only after the package-ID Play Store lookup.
               alternative_icons = {
