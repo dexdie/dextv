@@ -489,14 +489,21 @@ jobs:
               return repo / str(icon_name).lstrip("/")
 
           def apk_icon_source(package_name):
-              # Prefer the clean, official Google Play TV listing artwork for
-              # Mediaset. This is a separate original asset, not a retouched
-              # version of the APK icon that carries the NEW badge.
-              if package_name == "it.mediaset.infinitytv":
-                  play_icon_url = (
+              # Prefer the exact official Google Play TV artwork for RaiPlay
+              # and Mediaset. CricFy has no verified Play listing for this
+              # package, so keep its original launcher artwork from the APK.
+              play_icons = {
+                  "it.rainet.androidtv": (
                       "https://play-lh.googleusercontent.com/"
-                      "CKSYsgxnPYNSXckVx_CcEBYscXr1_HODYmqWTahDCIM_z3Cq8ThmjJVEcJnx-PJmbouhHmJ0vZGWp_C7bEVmDg=w240-h480"
-                  )
+                      "Qn6nxSZwvKh8joOk-rJLhCtMEF4pXZLntFcMBuCOCm5JQkF0XIa7v1N1nkxwQASLshGeowejyDFlokiwaYR_Aw=w512"
+                  ),
+                  "it.mediaset.infinitytv": (
+                      "https://play-lh.googleusercontent.com/"
+                      "CKSYsgxnPYNSXckVx_CcEBYscXr1_HODYmqWTahDCIM_z3Cq8ThmjJVEcJnx-PJmbouhHmJ0vZGWp_C7bEVmDg=w512"
+                  ),
+              }
+              play_icon_url = play_icons.get(package_name)
+              if play_icon_url:
                   try:
                       request = urllib.request.Request(
                           play_icon_url,
@@ -506,17 +513,17 @@ jobs:
                           data = response.read()
                       with Image.open(io.BytesIO(data)) as check:
                           check.verify()
-                      print("DexTV: selected clean official Google Play TV icon for Mediaset")
-                      return data, "Google Play official Mediaset Infinity TV icon"
+                      print(f"DexTV: selected official Google Play icon for {package_name}")
+                      return data, f"Google Play official icon for {package_name}"
                   except Exception as exc:
-                      print(f"WARNING Mediaset Google Play icon download failed: {exc}")
+                      print(f"WARNING {package_name} Google Play icon download failed: {exc}")
 
-              # Otherwise read the launcher bitmap directly from the APK.
-              # F-Droid's icons-640 export can still be only 192px and may
-              # lose the larger pre-rendered adaptive artwork prepared above.
+              # CricFy has no confirmed Google Play listing for this package.
+              # Read its original launcher bitmap directly from the APK.
               patterns = {
                   "com.cricfytv.sports": "*CRICFy*.apk",
                   "it.mediaset.infinitytv": "*MediasetInfinity*.apk",
+                  "it.rainet.androidtv": "*Rai*.apk",
               }
               pattern = patterns.get(package_name)
               if not pattern:
@@ -531,11 +538,6 @@ jobs:
                       preferred = "res/dextv_launcher.png"
                       if preferred in names:
                           return archive.read(preferred), f"{apk_paths[0].name}:{preferred}"
-                  # Mediaset also bundles a larger launcher artwork copy under
-                  # assets/mipmap-*. The resource-table PNG tops out at 192px,
-                  # while the xxxhdpi asset copy is 320px. Prefer that actual
-                  # high-density artwork when present; fall back to Android's
-                  # resolved resource PNGs on other APK builds.
                   asset_candidates = [
                       "assets/mipmap-xxxhdpi/ic_launcher.png",
                       "assets/mipmap-xxhdpi/ic_launcher.png",
@@ -543,19 +545,9 @@ jobs:
                       "assets/mipmap-hdpi/ic_launcher.png",
                       "assets/mipmap-mdpi/ic_launcher.png",
                   ]
-                  chosen = next(
-                      (name for name in asset_candidates if name in names),
-                      None,
-                  )
+                  chosen = next((name for name in asset_candidates if name in names), None)
                   if chosen:
-                      with Image.open(io.BytesIO(archive.read(chosen))) as check:
-                          print(
-                              f"DexTV: selected Mediaset bundled launcher asset "
-                              f"{chosen} ({check.width}x{check.height})"
-                          )
                       return archive.read(chosen), f"{apk_paths[0].name}:{chosen}"
-
-                  # Fallback to Android's highest-density launcher resource.
                   candidates = [
                       name for name in names
                       if name.startswith("res/mipmap-xxxhdpi")
@@ -620,20 +612,16 @@ jobs:
                                   raise ValueError(f"source image exceeds 4096px: {source.size}")
                               source.load()
                               image = ImageOps.exif_transpose(source).convert("RGBA")
-                          # Remove transparent padding so the actual logo fills
-                          # the square instead of being enlarged with empty margins.
-                          alpha_bbox = image.getchannel("A").getbbox()
-                          if alpha_bbox:
-                              image = image.crop(alpha_bbox)
-
-                          # Mediaset's bundled 320px icon has an opaque black
-                          # background, so alpha trimming cannot find the logo.
-                          # Detect pixels that differ from the corner background,
-                          # crop to the actual artwork, then size it to the same
-                          # visible width as the Rai launcher mark. Keep the
-                          # original black background on the final square.
+                          # Identify the visible logo against the original
+                          # corner color. Keep that background, but scale the
+                          # actual mark to a common 400px visual footprint so
+                          # Flicky shows comparable logo sizes.
                           canvas_background = (0, 0, 0, 0)
-                          if package_name == "it.mediaset.infinitytv":
+                          if package_name in (
+                              "it.rainet.androidtv",
+                              "it.mediaset.infinitytv",
+                              "com.cricfytv.sports",
+                          ):
                               from PIL import ImageChops
                               rgb = image.convert("RGB")
                               background_rgb = rgb.getpixel((0, 0))
@@ -652,16 +640,19 @@ jobs:
                                       min(image.height, bottom+pad),
                                   )
                                   image = image.crop(artwork_bbox)
-                              target_width = 400
-                              target_height = max(
-                                  1, round(image.height * target_width / image.width)
-                              )
+                              scale = min(400 / image.width, 400 / image.height)
                               image = image.resize(
-                                  (target_width, target_height),
+                                  (
+                                      max(1, round(image.width * scale)),
+                                      max(1, round(image.height * scale)),
+                                  ),
                                   Image.Resampling.LANCZOS,
                               )
                               canvas_background = (*background_rgb, 255)
                           else:
+                              alpha_bbox = image.getchannel("A").getbbox()
+                              if alpha_bbox:
+                                  image = image.crop(alpha_bbox)
                               image.thumbnail((512, 512), Image.Resampling.LANCZOS)
 
                           canvas = Image.new("RGBA", (512, 512), canvas_background)
