@@ -655,6 +655,16 @@ jobs:
               return None
 
           def apk_icon_source(package_name):
+              # Never perform external artwork searches for arbitrary package IDs.
+              # Only the small, explicitly verified set below may use curated art.
+              curated_packages = {
+                  "it.rainet.androidtv",
+                  "it.mediaset.infinitytv",
+                  "com.spocky.projengmenu",
+                  "com.newapp.live",
+              }
+              if package_name not in curated_packages:
+                  return None
               if package_name not in play_icon_cache:
                   play_icon_cache[package_name] = lookup_play_store_icon(package_name)
               if play_icon_cache[package_name]:
@@ -722,9 +732,10 @@ jobs:
               # can leave only a small thumbnail in /icons/, so read the APK
               # source directly, just as we do for the other curated icons.
               if package_name == "com.newapp.live":
-                  apk_paths = sorted(repo.glob("*TFLIX*.apk"))
-                  if not apk_paths:
-                      apk_paths = sorted(repo.glob("*.apk"))
+                  apk_paths = sorted(
+                      path for path in repo.glob("*.apk")
+                      if "tflix" in path.name.lower()
+                  )
                   for apk_path in apk_paths:
                       with zipfile.ZipFile(apk_path) as archive:
                           names = set(archive.namelist())
@@ -740,7 +751,7 @@ jobs:
                                   f"{apk_path.name}:{chosen}"
                               )
                               return archive.read(chosen), f"{apk_path.name}:{chosen}"
-                  print("WARNING TFLIX: original 512px launcher artwork not found in APK")
+                  print("WARNING TFLIX: matching APK or original 512px launcher artwork not found; keeping extracted icon")
 
               # For apps without an official Play artwork override, use the
               # highest-resolution icon already extracted by F-Droid from the APK.
