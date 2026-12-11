@@ -617,9 +617,14 @@ jobs:
                           # actual mark to a common 400px visual footprint so
                           # Flicky shows comparable logo sizes.
                           canvas_background = (0, 0, 0, 0)
-                          if package_name in (
+                          if package_name == "it.mediaset.infinitytv":
+                              # Use the complete official Google Play artwork as-is.
+                              # Do not crop the dark background or rescale the visible
+                              # lettering: Flicky should receive the original square icon.
+                              image.thumbnail((512, 512), Image.Resampling.LANCZOS)
+                              canvas_background = (0, 0, 0, 0)
+                          elif package_name in (
                               "it.rainet.androidtv",
-                              "it.mediaset.infinitytv",
                               "com.cricfytv.sports",
                           ):
                               from PIL import ImageChops
