@@ -630,17 +630,14 @@ jobs:
                                   # Comparing against one corner mistakes that
                                   # gradient for artwork. Detect the bright white
                                   # lettering and saturated Infinity mark instead.
-                                  import numpy as np
-                                  pixels = np.asarray(rgb)
-                                  maximum = pixels.max(axis=2)
-                                  minimum = pixels.min(axis=2)
-                                  saturation = maximum - minimum
-                                  visible = (maximum > 90) | (saturation > 55)
-                                  ys, xs = np.where(visible)
-                                  artwork_bbox = (
-                                      int(xs.min()), int(ys.min()),
-                                      int(xs.max()) + 1, int(ys.max()) + 1
-                                  ) if len(xs) else None
+                                  red, green, blue = rgb.split()
+                                  maximum = ImageChops.lighter(ImageChops.lighter(red, green), blue)
+                                  minimum = ImageChops.darker(ImageChops.darker(red, green), blue)
+                                  saturation = ImageChops.subtract(maximum, minimum)
+                                  bright_mask = maximum.point(lambda value: 255 if value > 90 else 0)
+                                  color_mask = saturation.point(lambda value: 255 if value > 55 else 0)
+                                  visible_mask = ImageChops.lighter(bright_mask, color_mask)
+                                  artwork_bbox = visible_mask.getbbox()
                                   # Match RaiPlay's visible logo width, not the
                                   # dark square artwork's outer dimensions.
                                   target_width = 374
