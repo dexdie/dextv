@@ -414,6 +414,10 @@ jobs:
             AAPT=$(find /usr/local/lib/android/sdk/build-tools -type f -name aapt 2>/dev/null | sort -V | tail -n 1)
             echo "Tflix APK: $APK"
             "$AAPT" dump badging "$APK" | grep -E "^(package:|application:|application-icon)" || true
+            echo "--- Tflix icon XML tree ---"
+            "$AAPT" dump xmltree "$APK" res/BW.xml || true
+            echo "--- Tflix resource-table entries for BW / icon references ---"
+            "$AAPT" dump resources "$APK" | grep -i -B 5 -A 8 -E 'BW|icon|drawable' | head -n 180 || true
             python - "$APK" <<'PY'
           import sys, zipfile
           with zipfile.ZipFile(sys.argv[1]) as z:
