@@ -304,59 +304,6 @@ jobs:
               yaml.safe_dump(config, f, sort_keys=False)
           PY
 
-      - name: Inspect APK inputs
-        run: |
-          set -uo pipefail
-          echo "=== APK presenti in incoming ==="
-          find incoming -maxdepth 1 -type f -iname '*.apk' -printf '%f (%s bytes)\\n' | sort
-          echo "=== APK copiati in repo ==="
-          find repo -maxdepth 1 -type f -iname '*.apk' -printf '%f (%s bytes)\\n' | sort
-          count=$(find repo -maxdepth 1 -type f -iname '*.apk' | wc -l)
-          echo "APK count: $count"
-          if [ "$count" -eq 0 ]; then
-            echo "::error::Nessun APK copiato in repo/"
-            exit 1
-          fi
-          AAPT=$(find /usr/local/lib/android/sdk/build-tools -type f -name aapt 2>/dev/null | sort -V | tail -n 1)
-          if [ -z "$AAPT" ]; then
-            echo "::warning::aapt non trovato: impossibile stampare package ID e versioni"
-            exit 0
-          fi
-          while IFS= read -r -d '' apk; do
-            echo "--- $(basename "$apk") ---"
-            if ! "$AAPT" dump badging "$apk" 2>&1 | grep -E "^(package:|application-label:|application-icon(-[0-9]+)?:)"; then
-              echo "::warning::aapt non ha estratto i metadati da $(basename "$apk")"
-              "$AAPT" dump badging "$apk" 2>&1 | head -n 20 || true
-            fi
-          done < <(find repo -maxdepth 1 -type f -iname '*.apk' -print0 | sort -z)
-
-      - name: Inspect Mediaset launcher artwork resources
-        run: |
-          python - <<'PY'
-          import io, zipfile
-          from pathlib import Path
-          from PIL import Image
-          apk = next(Path("repo").glob("*MediasetInfinity*.apk"))
-          with zipfile.ZipFile(apk) as z:
-              names = z.namelist()
-              print("=== Mediaset image assets >= 96px ===")
-              for name in names:
-                  if not name.lower().endswith((".png", ".webp")):
-                      continue
-                  try:
-                      with Image.open(io.BytesIO(z.read(name))) as im:
-                          if max(im.size) >= 96:
-                              print(f"{im.width}x{im.height} {name}")
-                  except Exception:
-                      pass
-              print("=== Launcher-related XML resources ===")
-              for name in names:
-                  if name.startswith("res/") and name.lower().endswith(".xml") and any(k in name.lower() for k in ("launcher", "icon", "adaptive")):
-                      data = z.read(name).decode("utf-8", "replace")
-                      print(f"--- {name} ---")
-                      print(data[:3000])
-          PY
-
       - name: Prepare high-resolution adaptive launcher source
         run: |
           set -euo pipefail
@@ -630,30 +577,13 @@ jobs:
                               from PIL import ImageChops
                               rgb = image.convert("RGB")
                               background_rgb = rgb.getpixel((0, 0))
-                              if package_name == "it.mediaset.infinitytv":
-                                  # The Play icon has a dark gradient background.
-                                  # Comparing against one corner mistakes that
-                                  # gradient for artwork. Detect the bright white
-                                  # lettering and saturated Infinity mark instead.
-                                  red, green, blue = rgb.split()
-                                  maximum = ImageChops.lighter(ImageChops.lighter(red, green), blue)
-                                  minimum = ImageChops.darker(ImageChops.darker(red, green), blue)
-                                  saturation = ImageChops.subtract(maximum, minimum)
-                                  bright_mask = maximum.point(lambda value: 255 if value > 90 else 0)
-                                  color_mask = saturation.point(lambda value: 255 if value > 55 else 0)
-                                  visible_mask = ImageChops.lighter(bright_mask, color_mask)
-                                  artwork_bbox = visible_mask.getbbox()
-                                  # Match RaiPlay's visible logo width, not the
-                                  # dark square artwork's outer dimensions.
-                                  target_width = 374
-                              else:
-                                  background = Image.new("RGB", rgb.size, background_rgb)
-                                  foreground_mask = ImageChops.difference(rgb, background).convert("L")
-                                  foreground_mask = foreground_mask.point(
-                                      lambda value: 255 if value > 20 else 0
-                                  )
-                                  artwork_bbox = foreground_mask.getbbox()
-                                  target_width = 400
+                              background = Image.new("RGB", rgb.size, background_rgb)
+                              foreground_mask = ImageChops.difference(rgb, background).convert("L")
+                              foreground_mask = foreground_mask.point(
+                                  lambda value: 255 if value > 20 else 0
+                              )
+                              artwork_bbox = foreground_mask.getbbox()
+                              target_width = 400
                               if artwork_bbox:
                                   left, top, right, bottom = artwork_bbox
                                   pad = 4 if package_name == "it.mediaset.infinitytv" else max(4, int(max(right-left, bottom-top) * 0.035))
@@ -726,30 +656,6 @@ jobs:
           mv repo/entry-unsigned.jar repo/entry.jar
           jarsigner -verify repo/entry.jar
 
-      - name: Report indexed applications
-        run: |
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          data = json.loads(Path("repo/index-v2.json").read_text(encoding="utf-8"))
-          packages = data.get("packages", {})
-          print(f"Indexed application packages: {len(packages)}")
-          for package_name, app in sorted(packages.items()):
-              versions = app.get("versions", {}) if isinstance(app, dict) else {}
-              labels = []
-              if isinstance(versions, dict):
-                  for version_id, version in sorted(versions.items()):
-                      manifest = version.get("manifest", {}) if isinstance(version, dict) else {}
-                      version_name = manifest.get("versionName", version.get("versionName", "?"))
-                      code = manifest.get("versionCode", version_id)
-                      labels.append(f"{version_name} (code {code})")
-              elif isinstance(versions, list):
-                  for version in versions:
-                      manifest = version.get("manifest", {}) if isinstance(version, dict) else {}
-                      labels.append(f"{manifest.get('versionName', '?')} (code {manifest.get('versionCode', '?')})")
-              print(f"- {package_name}: {', '.join(labels) if labels else 'version details unavailable'}")
-          PY
-
       - name: Validate generated index archives
         run: |
           python - <<'PY'
@@ -781,11 +687,6 @@ jobs:
               json.load(f)
           print("OK: repo/index-v2.json is valid JSON")
           PY
-
-      - name: Verify repository index
-        run: |
-          test -s repo/index-v1.jar
-          test -s repo/index-v2.json
 
       - name: Prepare Pages directory
         run: |
