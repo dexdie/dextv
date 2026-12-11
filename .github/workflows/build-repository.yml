@@ -27,26 +27,37 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
-      - name: Checkout
+      - name: Scarica il repository
         uses: actions/checkout@v4
 
-      - name: Set up Java
+      - name: Prepara Java per F-Droid
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Python
+      - name: Prepara Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-          cache: pip
-          cache-dependency-path: requirements-build.txt
 
-      - name: Install build dependencies
-        run: python -m pip install -r requirements-build.txt
+      - name: Riutilizza ambiente Python
+        id: python-env-cache
+        uses: actions/cache@v4
+        with:
+          path: .venv
+          key: ${{ runner.os }}-python-3.12-${{ hashFiles('requirements-build.txt') }}
 
-      - name: Allow exact 4096x4096 app icons
+      - name: Prepara strumenti F-Droid
+        if: steps.python-env-cache.outputs.cache-hit != 'true'
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --disable-pip-version-check -r requirements-build.txt
+
+      - name: Attiva ambiente Python
+        run: echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
+
+      - name: Abilita icone APK ad alta risoluzione
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/dextv-python"
@@ -371,7 +382,7 @@ jobs:
           PY
           echo "PYTHONPATH=$RUNNER_TEMP/dextv-python${PYTHONPATH:+:$PYTHONPATH}" >> "$GITHUB_ENV"
 
-      - name: Verify DexTV APK icon recovery patch
+      - name: Attiva recupero icone Android
         run: |
           python - <<'PY'
           from fdroidserver import update
@@ -380,7 +391,7 @@ jobs:
           print("OK: DexTV APK icon recovery patch loaded")
           PY
 
-      - name: Prepare repository and signing key
+      - name: Prepara APK e chiave del repository
         env:
           KEYSTORE_B64: ${{ secrets.FDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
@@ -413,7 +424,7 @@ jobs:
               yaml.safe_dump(config, f, sort_keys=False)
           PY
 
-      - name: Prepare high-resolution adaptive launcher source
+      - name: Prepara icona DexTV ad alta risoluzione
         run: |
           set -euo pipefail
           APK=$(find repo -maxdepth 1 -type f -iname '*CRICFy*.apk' -print -quit)
@@ -485,7 +496,7 @@ jobs:
           print(f"Rendered highest-resolution adaptive icon: {source} ({width}x{height}, {pixels} pixels) -> res/dextv_launcher.png ({len(png)} bytes)")
           PY
 
-      - name: Repair invalid APK signatures
+      - name: Verifica e sistema le firme APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
         run: |
@@ -513,10 +524,10 @@ jobs:
             fi
           done < <(find repo -maxdepth 1 -type f -iname '*.apk' -print0 | sort -z)
 
-      - name: Generate signed F-Droid indexes
+      - name: Genera gli indici F-Droid
         run: fdroid update --create-metadata
 
-      - name: Normalize and sign high-resolution app icons
+      - name: Ottimizza le icone delle app
         env:
           KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
         run: |
@@ -749,7 +760,7 @@ jobs:
           mv repo/entry-unsigned.jar repo/entry.jar
           jarsigner -verify repo/entry.jar
 
-      - name: Validate generated index archives
+      - name: Prepara gli indici per la pubblicazione
         run: |
           python - <<'PY'
           import json
@@ -781,24 +792,24 @@ jobs:
           print("OK: repo/index-v2.json is valid JSON")
           PY
 
-      - name: Prepare Pages directory
+      - name: Prepara il repository online
         run: |
           mkdir -p public/repo
           cp -a repo/. public/repo/
 
-      - name: Configure GitHub Pages
+      - name: Configura la pubblicazione
         uses: actions/configure-pages@v5
 
-      - name: Upload repository to Pages
+      - name: Carica il repository
         uses: actions/upload-pages-artifact@v3
         with:
           path: public/
 
-      - name: Publish GitHub Pages
+      - name: Pubblica DexTV
         id: deployment
         uses: actions/deploy-pages@v4
 
-      - name: Verify published repository files
+      - name: Conferma disponibilità del repository
         run: |
           set -euo pipefail
           mkdir -p downloaded
