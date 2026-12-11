@@ -92,23 +92,6 @@ jobs:
                   # Prefer a pre-rendered high-resolution launcher PNG for any package.
                   with zipfile.ZipFile(apk_file) as zf:
                       members = set(zf.namelist())
-                      if apk.get("packageName") == "com.newapp.live":
-                          # TFLIX stores its 512px launcher foreground as an obfuscated
-                          # root-level resource, not under res/mipmap or res/drawable.
-                          tflix_icon = next(
-                              (name for name in ("res/9T.png", "res/HN.png") if name in members),
-                              None,
-                          )
-                          if tflix_icon:
-                              apk["icons_src"] = {
-                                  density: tflix_icon
-                                  for density in ("65534", "640", "480", "320", "240", "160", "120")
-                              }
-                              logging.info(
-                                  "DexTV: recovered TFLIX 512px launcher artwork from %s",
-                                  tflix_icon,
-                              )
-                              return apk
                       if "res/dextv_launcher.png" in members:
                           apk["icons_src"] = {
                               density: "res/dextv_launcher.png"
@@ -130,6 +113,7 @@ jobs:
                       glob.glob("/usr/local/lib/android/sdk/build-tools/*/aapt")
                   )
                   aapt = aapt_candidates[-1] if aapt_candidates else None
+                  xml_launcher_declared = False
                   if aapt:
                       try:
                           output = subprocess.run(
@@ -141,8 +125,12 @@ jobs:
                               match = re.match(
                                   r"application-icon-(\d+):'([^']+)'", line
                               )
-                              if match and match.group(2).lower().endswith(".png"):
-                                  resolved[match.group(1)] = match.group(2)
+                              if match:
+                                  icon_path = match.group(2)
+                                  if icon_path.lower().endswith(".xml"):
+                                      xml_launcher_declared = True
+                                  elif icon_path.lower().endswith(".png"):
+                                      resolved[match.group(1)] = icon_path
                           if resolved:
                               with zipfile.ZipFile(apk_file) as zf:
                                   members = set(zf.namelist())
@@ -182,6 +170,34 @@ jobs:
                               2 if stem in {"launcher", "icon"} else 3
                           )
                           candidates.append((priority, density, name))
+
+                  if not candidates and xml_launcher_declared:
+                      # Some APKs store the bitmap referenced by their launcher
+                      # XML directly in res/ with an obfuscated filename. Only
+                      # use this fallback when aapt confirms the app icon is XML;
+                      # this avoids mistaking splash/screenshots for launcher art
+                      # in ordinary APKs. Prefer the largest valid root-level PNG.
+                      with zipfile.ZipFile(apk_file) as zf:
+                          root_pngs = []
+                          for name in zf.namelist():
+                              if not re.fullmatch(r"res/[^/]+\.png", name, re.IGNORECASE):
+                                  continue
+                              try:
+                                  from PIL import Image
+                                  import io
+                                  with Image.open(io.BytesIO(zf.read(name))) as image:
+                                      if image.width >= 128 and image.height >= 128:
+                                          root_pngs.append((image.width * image.height, name))
+                              except Exception:
+                                  continue
+                      if root_pngs:
+                          root_pngs.sort(key=lambda item: (-item[0], item[1]))
+                          chosen = root_pngs[0][1]
+                          candidates.append((3, 160, chosen))
+                          logging.info(
+                              "DexTV: XML launcher has no named bitmap; using largest root resource %s for %s",
+                              chosen, apk.get("packageName", apk_file),
+                          )
 
                   if candidates:
                       # Prefer conventional launcher assets, then use the
@@ -485,59 +501,10 @@ jobs:
                   except Exception as exc:
                       print(f"WARNING {package_name} Google Play icon download failed: {exc}")
 
-              # CricFy and TFLIX have no verified Play artwork for these packages.
-              # Read their original launcher bitmaps directly from their APKs.
-              patterns = {
-                  "com.cricfytv.sports": "*CRICFy*.apk",
-                  "com.newapp.live": "*tflix*.apk",
-                  "it.mediaset.infinitytv": "*MediasetInfinity*.apk",
-                  "it.rainet.androidtv": "*Rai*.apk",
-              }
-              pattern = patterns.get(package_name)
-              if not pattern:
-                  return None
-              apk_paths = sorted(repo.glob(pattern))
-              if not apk_paths:
-                  print(f"WARNING {package_name}: source APK not found for direct icon extraction")
-                  return None
-              with zipfile.ZipFile(apk_paths[0]) as archive:
-                  names = set(archive.namelist())
-                  if package_name == "com.cricfytv.sports":
-                      preferred = "res/dextv_launcher.png"
-                      if preferred in names:
-                          return archive.read(preferred), f"{apk_paths[0].name}:{preferred}"
-                  if package_name == "com.newapp.live":
-                      preferred = next(
-                          (name for name in ("res/9T.png", "res/HN.png") if name in names),
-                          None,
-                      )
-                      if preferred:
-                          return archive.read(preferred), f"{apk_paths[0].name}:{preferred}"
-                  asset_candidates = [
-                      "assets/mipmap-xxxhdpi/ic_launcher.png",
-                      "assets/mipmap-xxhdpi/ic_launcher.png",
-                      "assets/mipmap-xhdpi/ic_launcher.png",
-                      "assets/mipmap-hdpi/ic_launcher.png",
-                      "assets/mipmap-mdpi/ic_launcher.png",
-                  ]
-                  chosen = next((name for name in asset_candidates if name in names), None)
-                  if chosen:
-                      return archive.read(chosen), f"{apk_paths[0].name}:{chosen}"
-                  candidates = [
-                      name for name in names
-                      if name.startswith("res/mipmap-xxxhdpi")
-                      and name.endswith("/ic_launcher.png")
-                  ]
-                  if not candidates:
-                      candidates = [
-                          name for name in names
-                          if name.startswith("res/mipmap-")
-                          and name.endswith("/ic_launcher.png")
-                      ]
-                  if candidates:
-                      chosen = sorted(candidates)[-1]
-                      return archive.read(chosen), f"{apk_paths[0].name}:{chosen}"
-              print(f"WARNING {package_name}: no direct launcher bitmap found in APK")
+              # For apps without an official Play artwork override, use the
+              # highest-resolution icon already extracted by F-Droid from the APK.
+              # Launcher XML resolution and bitmap fallbacks are handled once,
+              # generically, in the scan_apk hook above.
               return None
 
           for package_name, app in sorted(packages.items()):
