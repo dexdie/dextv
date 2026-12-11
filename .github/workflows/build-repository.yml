@@ -40,9 +40,11 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-build.txt
 
       - name: Install build dependencies
-        run: python -m pip install --upgrade fdroidserver androguard
+        run: python -m pip install -r requirements-build.txt
 
       - name: Allow exact 4096x4096 app icons
         run: |
@@ -700,9 +702,6 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: public/
-
-      - name: Wait for Pages artifact visibility
-        run: sleep 15
 
       - name: Publish GitHub Pages (attempt 1)
         id: deployment_attempt_1
