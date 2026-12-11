@@ -508,7 +508,31 @@ jobs:
                       preferred = "res/dextv_launcher.png"
                       if preferred in names:
                           return archive.read(preferred), f"{apk_paths[0].name}:{preferred}"
-                  # Use Android's highest-density launcher bitmap for Mediaset.
+                  # Mediaset also bundles a larger launcher artwork copy under
+                  # assets/mipmap-*. The resource-table PNG tops out at 192px,
+                  # while the xxxhdpi asset copy is 320px. Prefer that actual
+                  # high-density artwork when present; fall back to Android's
+                  # resolved resource PNGs on other APK builds.
+                  asset_candidates = [
+                      "assets/mipmap-xxxhdpi/ic_launcher.png",
+                      "assets/mipmap-xxhdpi/ic_launcher.png",
+                      "assets/mipmap-xhdpi/ic_launcher.png",
+                      "assets/mipmap-hdpi/ic_launcher.png",
+                      "assets/mipmap-mdpi/ic_launcher.png",
+                  ]
+                  chosen = next(
+                      (name for name in asset_candidates if name in names),
+                      None,
+                  )
+                  if chosen:
+                      with Image.open(io.BytesIO(archive.read(chosen))) as check:
+                          print(
+                              f"DexTV: selected Mediaset bundled launcher asset "
+                              f"{chosen} ({check.width}x{check.height})"
+                          )
+                      return archive.read(chosen), f"{apk_paths[0].name}:{chosen}"
+
+                  # Fallback to Android's highest-density launcher resource.
                   candidates = [
                       name for name in names
                       if name.startswith("res/mipmap-xxxhdpi")
