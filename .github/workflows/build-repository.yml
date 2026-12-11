@@ -536,8 +536,10 @@ jobs:
           import hashlib
           import io
           import json
+          import re
           import zipfile
           import urllib.request
+          from html.parser import HTMLParser
           from pathlib import Path
           from PIL import Image, ImageOps
 
@@ -555,11 +557,80 @@ jobs:
           def icon_file(icon_name):
               return repo / str(icon_name).lstrip("/")
 
+          class PlayStoreImageParser(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.image_url = None
+
+              def handle_starttag(self, tag, attrs):
+                  if tag.lower() != "meta":
+                      return
+                  values = dict(attrs)
+                  prop = (values.get("property") or values.get("name") or "").lower()
+                  if prop in ("og:image", "twitter:image") and values.get("content"):
+                      self.image_url = values["content"]
+
+          play_icon_cache = {}
+
+          def lookup_play_store_icon(package_name):
+              # Search Google Play by the Android package ID, never by display name.
+              # A missing/unavailable listing is a normal fallback condition.
+              for language, country in (("it", "IT"), ("en", "US")):
+                  url = (
+                      "https://play.google.com/store/apps/details"
+                      f"?id={package_name}&hl={language}&gl={country}"
+                  )
+                  try:
+                      request = urllib.request.Request(
+                          url,
+                          headers={
+                              "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) "
+                                            "AppleWebKit/537.36 Chrome/131.0 Safari/537.36",
+                              "Accept-Language": f"{language}-{country},{language};q=0.9",
+                          },
+                      )
+                      with urllib.request.urlopen(request, timeout=20) as response:
+                          page = response.read().decode("utf-8", errors="replace")
+                      parser = PlayStoreImageParser()
+                      parser.feed(page)
+                      image_url = parser.image_url
+                      if not image_url or "play-lh.googleusercontent.com" not in image_url:
+                          continue
+                      # Ask Google for a large rendition of the store artwork.
+                      image_url = re.sub(r"=w\\d+(-h\\d+)?(?:-[^?]*)?$", "=w512", image_url)
+                      image_request = urllib.request.Request(
+                          image_url, headers={"User-Agent": "Mozilla/5.0"}
+                      )
+                      with urllib.request.urlopen(image_request, timeout=20) as response:
+                          data = response.read()
+                      with Image.open(io.BytesIO(data)) as check:
+                          width, height = check.size
+                          check.verify()
+                      if width < 128 or height < 128 or max(width, height) > 4096:
+                          raise ValueError(f"Play Store artwork has unsuitable dimensions {width}x{height}")
+                      if max(width, height) / min(width, height) > 1.2:
+                          raise ValueError(f"Play Store artwork is not square: {width}x{height}")
+                      print(
+                          f"DexTV: found Google Play artwork by package ID "
+                          f"{package_name} ({width}x{height})"
+                      )
+                      return data, f"Google Play ({package_name})"
+                  except Exception as exc:
+                      print(
+                          f"DexTV: Google Play lookup unavailable for "
+                          f"{package_name} [{language}-{country}]: {exc}"
+                      )
+              return None
+
           def apk_icon_source(package_name):
-              # Prefer the exact official Google Play TV artwork for RaiPlay
-              # and Mediaset. CricFy has no verified Play listing for this
-              # package, so keep its original launcher artwork from the APK.
-              play_icons = {
+              if package_name not in play_icon_cache:
+                  play_icon_cache[package_name] = lookup_play_store_icon(package_name)
+              if play_icon_cache[package_name]:
+                  return play_icon_cache[package_name]
+
+              # Compatibility fallback: previously verified Google Play artwork
+              # for these package IDs, used only if live Play Store lookup fails.
+              known_play_icons = {
                   "it.rainet.androidtv": (
                       "https://play-lh.googleusercontent.com/"
                       "Qn6nxSZwvKh8joOk-rJLhCtMEF4pXZLntFcMBuCOCm5JQkF0XIa7v1N1nkxwQASLshGeowejyDFlokiwaYR_Aw=w512"
@@ -569,21 +640,22 @@ jobs:
                       "CKSYsgxnPYNSXckVx_CcEBYscXr1_HODYmqWTahDCIM_z3Cq8ThmjJVEcJnx-PJmbouhHmJ0vZGWp_C7bEVmDg=w512"
                   ),
               }
-              play_icon_url = play_icons.get(package_name)
-              if play_icon_url:
+              fallback_url = known_play_icons.get(package_name)
+              if fallback_url:
                   try:
                       request = urllib.request.Request(
-                          play_icon_url,
-                          headers={"User-Agent": "Mozilla/5.0"},
+                          fallback_url, headers={"User-Agent": "Mozilla/5.0"}
                       )
-                      with urllib.request.urlopen(request, timeout=30) as response:
+                      with urllib.request.urlopen(request, timeout=20) as response:
                           data = response.read()
                       with Image.open(io.BytesIO(data)) as check:
+                          width, height = check.size
                           check.verify()
-                      print(f"DexTV: selected official Google Play icon for {package_name}")
-                      return data, f"Google Play official icon for {package_name}"
+                      if width >= 128 and height >= 128:
+                          print(f"DexTV: using cached official Play artwork for {package_name}")
+                          return data, f"Google Play cached artwork ({package_name})"
                   except Exception as exc:
-                      print(f"WARNING {package_name} Google Play icon download failed: {exc}")
+                      print(f"WARNING {package_name} cached Play artwork failed: {exc}")
 
               # TFLIX's best launcher artwork is a 512px PNG stored under
               # an obfuscated resource name. F-Droid's generic icon extraction
@@ -647,7 +719,17 @@ jobs:
                       repo / f"icons-{density}" / path.name
                       for density in ("640", "480", "320", "240", "160")
                   ] + [path]
-                  source_path = next((candidate for candidate in candidates if candidate.is_file()), path)
+                  source_path = path
+                  for candidate in candidates:
+                      if not candidate.is_file():
+                          continue
+                      try:
+                          with Image.open(candidate) as candidate_image:
+                              if candidate_image.width >= 64 and candidate_image.height >= 64:
+                                  source_path = candidate
+                                  break
+                      except Exception:
+                          continue
                   direct_source = apk_icon_source(package_name)
 
                   if path not in updated_files:
@@ -710,6 +792,14 @@ jobs:
                               alpha_bbox = image.getchannel("A").getbbox()
                               if alpha_bbox:
                                   image = image.crop(alpha_bbox)
+                              if image.width < 32 or image.height < 32:
+                                  print(
+                                      f"SKIP {package_name} [{locale}]: "
+                                      f"APK artwork is too small ({image.width}x{image.height}); "
+                                      "refusing to enlarge a tiny icon"
+                                  )
+                                  skipped += 1
+                                  continue
                               image.thumbnail((512, 512), Image.Resampling.LANCZOS)
 
                           canvas = Image.new("RGBA", (512, 512), canvas_background)
