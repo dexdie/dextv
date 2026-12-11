@@ -91,7 +91,25 @@ jobs:
 
                   # Prefer a pre-rendered high-resolution launcher PNG for any package.
                   with zipfile.ZipFile(apk_file) as zf:
-                      if "res/dextv_launcher.png" in zf.namelist():
+                      members = set(zf.namelist())
+                      if apk.get("packageName") == "com.newapp.live":
+                          # TFLIX stores its 512px launcher foreground as an obfuscated
+                          # root-level resource, not under res/mipmap or res/drawable.
+                          tflix_icon = next(
+                              (name for name in ("res/9T.png", "res/HN.png") if name in members),
+                              None,
+                          )
+                          if tflix_icon:
+                              apk["icons_src"] = {
+                                  density: tflix_icon
+                                  for density in ("65534", "640", "480", "320", "240", "160", "120")
+                              }
+                              logging.info(
+                                  "DexTV: recovered TFLIX 512px launcher artwork from %s",
+                                  tflix_icon,
+                              )
+                              return apk
+                      if "res/dextv_launcher.png" in members:
                           apk["icons_src"] = {
                               density: "res/dextv_launcher.png"
                               for density in ("65534", "640", "480", "320", "240", "160", "120")
@@ -406,29 +424,6 @@ jobs:
             fi
           done < <(find repo -maxdepth 1 -type f -iname '*.apk' -print0 | sort -z)
 
-      - name: Inspect Tflix launcher icon resources
-        run: |
-          set -euo pipefail
-          APK=$(find repo -maxdepth 1 -type f -iname 'tflix*.apk' -print -quit)
-          if [ -n "$APK" ]; then
-            AAPT=$(find /usr/local/lib/android/sdk/build-tools -type f -name aapt 2>/dev/null | sort -V | tail -n 1)
-            echo "Tflix APK: $APK"
-            "$AAPT" dump badging "$APK" | grep -E "^(package:|application:|application-icon)" || true
-            echo "--- Tflix icon XML tree ---"
-            "$AAPT" dump xmltree "$APK" res/BW.xml || true
-            echo "--- Tflix resource-table entries for BW / icon references ---"
-            "$AAPT" dump resources "$APK" | grep -i -B 5 -A 8 -E 'BW|icon|drawable' | head -n 180 || true
-            python - "$APK" <<'PY'
-          import sys, zipfile
-          with zipfile.ZipFile(sys.argv[1]) as z:
-              for n in z.namelist():
-                  if n.startswith(("res/mipmap", "res/drawable", "assets/")) and n.lower().endswith((".png", ".webp", ".jpg", ".jpeg")):
-                      print("TFLIX_BITMAP:", n)
-          PY
-          else
-            echo "Tflix APK not present in repo/"
-          fi
-
       - name: Generate signed F-Droid indexes
         run: fdroid update --create-metadata
 
@@ -490,10 +485,11 @@ jobs:
                   except Exception as exc:
                       print(f"WARNING {package_name} Google Play icon download failed: {exc}")
 
-              # CricFy has no confirmed Google Play listing for this package.
-              # Read its original launcher bitmap directly from the APK.
+              # CricFy and TFLIX have no verified Play artwork for these packages.
+              # Read their original launcher bitmaps directly from their APKs.
               patterns = {
                   "com.cricfytv.sports": "*CRICFy*.apk",
+                  "com.newapp.live": "*tflix*.apk",
                   "it.mediaset.infinitytv": "*MediasetInfinity*.apk",
                   "it.rainet.androidtv": "*Rai*.apk",
               }
@@ -509,6 +505,13 @@ jobs:
                   if package_name == "com.cricfytv.sports":
                       preferred = "res/dextv_launcher.png"
                       if preferred in names:
+                          return archive.read(preferred), f"{apk_paths[0].name}:{preferred}"
+                  if package_name == "com.newapp.live":
+                      preferred = next(
+                          (name for name in ("res/9T.png", "res/HN.png") if name in names),
+                          None,
+                      )
+                      if preferred:
                           return archive.read(preferred), f"{apk_paths[0].name}:{preferred}"
                   asset_candidates = [
                       "assets/mipmap-xxxhdpi/ic_launcher.png",
@@ -735,16 +738,7 @@ jobs:
           set -euo pipefail
           mkdir -p downloaded
           for file in entry.jar index.jar index-v1.jar index-v2.json; do
-            for attempt in 1 2 3 4 5; do
-              if curl --fail --silent --show-error --location "https://dexdie.github.io/dextv/repo/$file" -o "downloaded/$file"; then
-                break
-              fi
-              if [ "$attempt" -eq 5 ]; then
-                echo "::error::Could not download published $file"
-                exit 1
-              fi
-              sleep 10
-            done
+            curl --fail --silent --show-error --location "https://dexdie.github.io/dextv/repo/$file" -o "downloaded/$file"
             echo "Downloaded $file: $(wc -c < "downloaded/$file") bytes"
           done
           python - <<'PY'
