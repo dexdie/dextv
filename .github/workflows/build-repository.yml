@@ -330,6 +330,33 @@ jobs:
             fi
           done < <(find repo -maxdepth 1 -type f -iname '*.apk' -print0 | sort -z)
 
+      - name: Inspect Mediaset launcher artwork resources
+        run: |
+          python - <<'PY'
+          import io, zipfile
+          from pathlib import Path
+          from PIL import Image
+          apk = next(Path("repo").glob("*MediasetInfinity*.apk"))
+          with zipfile.ZipFile(apk) as z:
+              names = z.namelist()
+              print("=== Mediaset image assets >= 96px ===")
+              for name in names:
+                  if not name.lower().endswith((".png", ".webp")):
+                      continue
+                  try:
+                      with Image.open(io.BytesIO(z.read(name))) as im:
+                          if max(im.size) >= 96:
+                              print(f"{im.width}x{im.height} {name}")
+                  except Exception:
+                      pass
+              print("=== Launcher-related XML resources ===")
+              for name in names:
+                  if name.startswith("res/") and name.lower().endswith(".xml") and any(k in name.lower() for k in ("launcher", "icon", "adaptive")):
+                      data = z.read(name).decode("utf-8", "replace")
+                      print(f"--- {name} ---")
+                      print(data[:3000])
+          PY
+
       - name: Prepare high-resolution adaptive launcher source
         run: |
           set -euo pipefail
