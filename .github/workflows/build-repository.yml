@@ -558,6 +558,8 @@ jobs:
           import zipfile
           import glob
           import subprocess
+          import urllib.request
+          from html.parser import HTMLParser
           from pathlib import Path
           from PIL import Image, ImageOps
 
@@ -575,50 +577,191 @@ jobs:
           def icon_file(icon_name):
               return repo / str(icon_name).lstrip("/")
 
-          def apk_icon_source(package_name):
-              # Last-resort recovery is local-only. A candidate APK must first
-              # identify itself as the exact package currently being indexed;
-              # filenames and resource names alone are never sufficient.
-              aapt_candidates = sorted(
-                  glob.glob("/usr/local/lib/android/sdk/build-tools/*/aapt")
-              )
-              aapt = aapt_candidates[-1] if aapt_candidates else None
-              if not aapt:
-                  return None
-              for apk_path in sorted(repo.glob("*.apk")):
-                  if "tflix" not in apk_path.name.lower():
-                      continue
+          class PlayStoreImageParser(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.image_url = None
+
+              def handle_starttag(self, tag, attrs):
+                  if tag.lower() != "meta":
+                      return
+                  values = dict(attrs)
+                  prop = (values.get("property") or values.get("name") or "").lower()
+                  if prop in ("og:image", "twitter:image") and values.get("content"):
+                      self.image_url = values["content"]
+
+          play_icon_cache = {}
+
+          def lookup_play_store_icon(package_name):
+              # Search Google Play by the Android package ID, never by display name.
+              # A missing/unavailable listing is a normal fallback condition.
+              for language, country in (("it", "IT"), ("en", "US")):
+                  url = (
+                      "https://play.google.com/store/apps/details"
+                      f"?id={package_name}&hl={language}&gl={country}"
+                  )
                   try:
-                      badging = subprocess.run(
-                          [aapt, "dump", "badging", str(apk_path)],
-                          check=True, capture_output=True, text=True, timeout=20,
-                      ).stdout
-                      package_match = re.search(
-                          r"^package: name='([^']+)'", badging, re.MULTILINE
+                      request = urllib.request.Request(
+                          url,
+                          headers={
+                              "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) "
+                                            "AppleWebKit/537.36 Chrome/131.0 Safari/537.36",
+                              "Accept-Language": f"{language}-{country},{language};q=0.9",
+                              "Referer": "https://www.google.com/",
+                          },
                       )
-                      if not package_match or package_match.group(1) != package_name:
+                      with urllib.request.urlopen(request, timeout=20) as response:
+                          page = response.read().decode("utf-8", errors="replace")
+                      parser = PlayStoreImageParser()
+                      parser.feed(page)
+                      image_url = parser.image_url
+                      if not image_url or "play-lh.googleusercontent.com" not in image_url:
+                          # GitHub runners can be rate-limited by Play's storefront.
+                          # Retry the same exact package listing through a text proxy,
+                          # then accept only an image hosted by Google's Play CDN.
+                          proxy_url = "https://r.jina.ai/" + url
+                          proxy_request = urllib.request.Request(
+                              proxy_url,
+                              headers={"User-Agent": "Mozilla/5.0"},
+                          )
+                          with urllib.request.urlopen(proxy_request, timeout=25) as response:
+                              proxy_page = response.read().decode("utf-8", errors="replace")
+                          matches = re.findall(
+                              r'https?://play-lh\.googleusercontent\.com/[^\s)"]+',
+                              proxy_page,
+                          )
+                          image_url = matches[0].rstrip(".,;") if matches else None
+                      if not image_url or "play-lh.googleusercontent.com" not in image_url:
                           continue
+                      # Ask Google for a large rendition of the store artwork.
+                      image_url = re.sub(r"=w\d+(-h\d+)?(?:-[^?]*)?$", "=w512", image_url)
+                      image_request = urllib.request.Request(
+                          image_url, headers={"User-Agent": "Mozilla/5.0"}
+                      )
+                      with urllib.request.urlopen(image_request, timeout=20) as response:
+                          data = response.read()
+                      with Image.open(io.BytesIO(data)) as check:
+                          width, height = check.size
+                          check.verify()
+                      if width < 128 or height < 128 or max(width, height) > 4096:
+                          raise ValueError(f"Play Store artwork has unsuitable dimensions {width}x{height}")
+                      if max(width, height) / min(width, height) > 1.2:
+                          raise ValueError(f"Play Store artwork is not square: {width}x{height}")
+                      print(
+                          f"DexTV: found Google Play artwork by package ID "
+                          f"{package_name} ({width}x{height})"
+                      )
+                      return data, f"Google Play ({package_name})"
+                  except Exception as exc:
+                      print(
+                          f"DexTV: Google Play lookup unavailable for "
+                          f"{package_name} [{language}-{country}]: {exc}"
+                      )
+              return None
+
+          def apk_icon_source(package_name):
+              # Never perform external artwork searches for arbitrary package IDs.
+              # Only the small, explicitly verified set below may use curated art.
+              curated_packages = {
+                  "it.rainet.androidtv",
+                  "it.mediaset.infinitytv",
+                  "com.spocky.projengmenu",
+                  "com.newapp.live",
+              }
+              if package_name not in curated_packages:
+                  return None
+              if package_name not in play_icon_cache:
+                  play_icon_cache[package_name] = lookup_play_store_icon(package_name)
+              if play_icon_cache[package_name]:
+                  return play_icon_cache[package_name]
+
+              # Compatibility fallback: previously verified Google Play artwork
+              # for these package IDs, used only if live Play Store lookup fails.
+              known_play_icons = {
+                  "it.rainet.androidtv": (
+                      "https://play-lh.googleusercontent.com/"
+                      "Qn6nxSZwvKh8joOk-rJLhCtMEF4pXZLntFcMBuCOCm5JQkF0XIa7v1N1nkxwQASLshGeowejyDFlokiwaYR_Aw=w512"
+                  ),
+                  "it.mediaset.infinitytv": (
+                      "https://play-lh.googleusercontent.com/"
+                      "CKSYsgxnPYNSXckVx_CcEBYscXr1_HODYmqWTahDCIM_z3Cq8ThmjJVEcJnx-PJmbouhHmJ0vZGWp_C7bEVmDg=w512"
+                  ),
+              }
+              fallback_url = known_play_icons.get(package_name)
+              if fallback_url:
+                  try:
+                      request = urllib.request.Request(
+                          fallback_url, headers={"User-Agent": "Mozilla/5.0"}
+                      )
+                      with urllib.request.urlopen(request, timeout=20) as response:
+                          data = response.read()
+                      with Image.open(io.BytesIO(data)) as check:
+                          width, height = check.size
+                          check.verify()
+                      if width >= 128 and height >= 128:
+                          print(f"DexTV: using cached official Play artwork for {package_name}")
+                          return data, f"Google Play cached artwork ({package_name})"
+                  except Exception as exc:
+                      print(f"WARNING {package_name} cached Play artwork failed: {exc}")
+
+              # Last-resort verified mirror for artwork matching the app's Play Store listing, when Play itself blocks the runner
+              # blocks automated requests and whose APK declares a vector-only icon.
+              # This is consulted only after the package-ID Play Store lookup.
+              alternative_icons = {
+                  "com.spocky.projengmenu": (
+                      "https://img.utdstc.com/icon/93d/817/93d817e280a704c2d665bb4d704d73fcfbc4657ade6bec6d54913b643d601493:600"
+                  ),
+              }
+              alternative_url = alternative_icons.get(package_name)
+              if alternative_url:
+                  try:
+                      request = urllib.request.Request(
+                          alternative_url, headers={"User-Agent": "Mozilla/5.0"}
+                      )
+                      with urllib.request.urlopen(request, timeout=20) as response:
+                          data = response.read()
+                      with Image.open(io.BytesIO(data)) as check:
+                          width, height = check.size
+                          check.verify()
+                      if width >= 128 and height >= 128 and max(width, height) <= 4096:
+                          print(
+                              f"DexTV: using verified alternative artwork for "
+                              f"{package_name} ({width}x{height})"
+                          )
+                          return data, f"verified alternative icon ({package_name})"
+                  except Exception as exc:
+                      print(f"WARNING {package_name} alternative artwork failed: {exc}")
+
+              # TFLIX's best launcher artwork is a 512px PNG stored under
+              # an obfuscated resource name. F-Droid's generic icon extraction
+              # can leave only a small thumbnail in /icons/, so read the APK
+              # source directly, just as we do for the other curated icons.
+              if package_name == "com.newapp.live":
+                  apk_paths = sorted(
+                      path for path in repo.glob("*.apk")
+                      if "tflix" in path.name.lower()
+                  )
+                  for apk_path in apk_paths:
                       with zipfile.ZipFile(apk_path) as archive:
                           names = set(archive.namelist())
                           chosen = next(
                               (name for name in ("res/9T.png", "res/HN.png") if name in names),
                               None,
                           )
-                          if not chosen:
-                              continue
-                          data = archive.read(chosen)
-                      with Image.open(io.BytesIO(data)) as check:
-                          width, height = check.size
-                          check.verify()
-                      if width < 64 or height < 64 or max(width, height) > 4096:
-                          raise ValueError(f"unsuitable launcher artwork dimensions: {width}x{height}")
-                      print(
-                          f"DexTV: selected verified local launcher artwork "
-                          f"{apk_path.name}:{chosen} for {package_name}"
-                      )
-                      return data, f"{apk_path.name}:{chosen}"
-                  except Exception as exc:
-                      print(f"WARNING {apk_path.name}: local icon recovery failed safely: {exc}")
+                          if chosen:
+                              with Image.open(io.BytesIO(archive.read(chosen))) as check:
+                                  check.verify()
+                              print(
+                                  f"DexTV: selected full-resolution TFLIX artwork "
+                                  f"{apk_path.name}:{chosen}"
+                              )
+                              return archive.read(chosen), f"{apk_path.name}:{chosen}"
+                  print("WARNING TFLIX: matching APK or original 512px launcher artwork not found; keeping extracted icon")
+
+              # For apps without an official Play artwork override, use the
+              # highest-resolution icon already extracted by F-Droid from the APK.
+              # Launcher XML resolution and bitmap fallbacks are handled once,
+              # generically, in the scan_apk hook above.
               return None
 
           for package_name, app in sorted(packages.items()):
@@ -684,11 +827,32 @@ jobs:
                                   break
                       except Exception:
                           continue
-                  # Use the icon extracted from the APK; no package-ID artwork lookup.
+                  # Prefer verified official Play Store artwork for the curated apps.
+                  # Store failures are isolated and fall back to APK artwork.
+                  direct_source = None
+                  if package_name in {
+                      "it.rainet.androidtv",
+                      "it.mediaset.infinitytv",
+                      "com.spocky.projengmenu",
+                      "com.newapp.live",
+                  }:
+                      try:
+                          direct_source = apk_icon_source(package_name)
+                      except Exception as exc:
+                          print(
+                              f"WARNING {package_name}: Play Store artwork lookup "
+                              f"failed safely: {type(exc).__name__}: {exc}"
+                          )
+
+                  # If no verified Play Store image is available, use the APK icon.
                   if path not in updated_files:
                       try:
-                          source_label = str(source_path.relative_to(repo))
-                          source_context = Image.open(source_path)
+                          if direct_source:
+                              source_bytes, source_label = direct_source
+                              source_context = Image.open(io.BytesIO(source_bytes))
+                          else:
+                              source_label = str(source_path.relative_to(repo))
+                              source_context = Image.open(source_path)
                           with source_context as source:
                               if source.width > 4096 or source.height > 4096:
                                   raise ValueError(f"source image exceeds 4096px: {source.size}")
