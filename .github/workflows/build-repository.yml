@@ -662,12 +662,17 @@ jobs:
                       "https://play.google.com/store/apps/details"
                       f"?id={package_name}&hl={language}&gl={country}"
                   )
+                  image_url = None
+
+                  # First choice: fetch the official Play listing directly.
+                  # A 400/403/429 from the runner must NOT skip the proxy fallback.
                   try:
                       request = urllib.request.Request(
                           url,
                           headers={
                               "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) "
                                             "AppleWebKit/537.36 Chrome/131.0 Safari/537.36",
+                              "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
                               "Accept-Language": f"{language}-{country},{language};q=0.9",
                               "Referer": "https://www.google.com/",
                           },
@@ -677,26 +682,48 @@ jobs:
                       parser = PlayStoreImageParser()
                       parser.feed(page)
                       image_url = parser.image_url
-                      if not image_url or "play-lh.googleusercontent.com" not in image_url:
-                          # GitHub runners can be rate-limited by Play's storefront.
-                          # Retry the same exact package listing through a text proxy,
-                          # then accept only an image hosted by Google's Play CDN.
+                  except Exception as exc:
+                      print(
+                          f"DexTV: direct Play request blocked for "
+                          f"{package_name} [{language}-{country}]: {exc}; trying official-page proxy"
+                      )
+
+                  # Second choice: retrieve the SAME official package-ID page via
+                  # Jina Reader. The page content remains Google Play; only transport
+                  # changes. This fallback runs even when the direct request raises
+                  # HTTP 400, which was the bug in the previous implementation.
+                  if not image_url or "play-lh.googleusercontent.com" not in image_url:
+                      try:
                           proxy_url = "https://r.jina.ai/" + url
                           proxy_request = urllib.request.Request(
                               proxy_url,
-                              headers={"User-Agent": "Mozilla/5.0"},
+                              headers={"User-Agent": "Mozilla/5.0", "Accept": "text/plain"},
                           )
-                          with urllib.request.urlopen(proxy_request, timeout=25) as response:
+                          with urllib.request.urlopen(proxy_request, timeout=30) as response:
                               proxy_page = response.read().decode("utf-8", errors="replace")
-                          matches = re.findall(
-                              r'https?://play-lh\.googleusercontent\.com/[^\s)"]+',
-                              proxy_page,
+                          proxy_parser = PlayStoreImageParser()
+                          proxy_parser.feed(proxy_page)
+                          image_url = proxy_parser.image_url
+                          if not image_url or "play-lh.googleusercontent.com" not in image_url:
+                              matches = re.findall(
+                                  r'https?://play-lh\.googleusercontent\.com/[^\s)\\"<>]+',
+                                  proxy_page,
+                              )
+                              image_url = matches[0].rstrip(".,;") if matches else None
+                      except Exception as exc:
+                          print(
+                              f"DexTV: official Play proxy unavailable for "
+                              f"{package_name} [{language}-{country}]: {exc}"
                           )
-                          image_url = matches[0].rstrip(".,;") if matches else None
-                      if not image_url or "play-lh.googleusercontent.com" not in image_url:
-                          continue
-                      # Ask Google for a large rendition of the store artwork.
-                      image_url = re.sub(r"=w\d+(-h\d+)?(?:-[^?]*)?$", "=w512", image_url)
+
+                  if not image_url or "play-lh.googleusercontent.com" not in image_url:
+                      continue
+                  try:
+                      # Google Play's CDN supports the original/high-resolution
+                      # rendition; request 512px and validate the actual image bytes.
+                      image_url = re.sub(r"=w\\d+(-h\\d+)?(?:-[^?]*)?$", "=w512", image_url)
+                      if not re.search(r"=w\\d+", image_url):
+                          image_url = image_url.rstrip("/") + "=w512"
                       image_request = urllib.request.Request(
                           image_url, headers={"User-Agent": "Mozilla/5.0"}
                       )
@@ -719,7 +746,7 @@ jobs:
                       return data, f"Google Play ({package_name})"
                   except Exception as exc:
                       print(
-                          f"DexTV: Google Play lookup unavailable for "
+                          f"DexTV: Google Play image validation/download failed for "
                           f"{package_name} [{language}-{country}]: {exc}"
                       )
               return None
