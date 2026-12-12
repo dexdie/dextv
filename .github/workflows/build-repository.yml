@@ -768,6 +768,14 @@ jobs:
                       "https://play-lh.googleusercontent.com/"
                       "CKSYsgxnPYNSXckVx_CcEBYscXr1_HODYmqWTahDCIM_z3Cq8ThmjJVEcJnx-PJmbouhHmJ0vZGWp_C7bEVmDg=w512"
                   ),
+                  "pl.solidexplorer2": (
+                      "https://play-lh.googleusercontent.com/"
+                      "8TYqGVCV5BgN623s6nBzxatxLlmRotCINOvZHr4BrVvvdIV9RGWR97tAtwdpDtdm9d7hWgLh1d0A0PbqfLwLEkc=w512"
+                  ),
+                  "com.cxinventor.file.explorer": (
+                      "https://play-lh.googleusercontent.com/"
+                      "T5b-eBEMLhyV9HnXiaGOwP4D8y08OYookcd78U43z1VkbCCs_IZ1igctGrCB00Czz4yDhOKnxSIMyNtQllr0=w512"
+                  ),
               }
               fallback_url = known_play_icons.get(package_name)
               if fallback_url:
