@@ -73,7 +73,9 @@ jobs:
                 echo "SKIP duplicate release APK: $tag / $asset"
               else
                 cp "$source" "$target"
-                echo "Imported release APK: $tag / $asset"
+                published_at="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json publishedAt --jq .publishedAt)"
+                touch -d "$published_at" "$target"
+                echo "Imported release APK: $tag / $asset (published $published_at)"
               fi
               rm -f "$source"
             done
@@ -596,6 +598,9 @@ jobs:
 
       - name: Genera gli indici F-Droid
         run: fdroid update --create-metadata
+
+      - name: Aggiunge descrizioni e date originali delle app
+        run: python scripts/enrich-index-metadata.py
 
       - name: Ripristina cache delle icone Google Play
         uses: actions/cache@v4
