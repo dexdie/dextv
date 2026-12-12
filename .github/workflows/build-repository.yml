@@ -721,8 +721,8 @@ jobs:
                   try:
                       # Google Play's CDN supports the original/high-resolution
                       # rendition; request 512px and validate the actual image bytes.
-                      image_url = re.sub(r"=w\\d+(-h\\d+)?(?:-[^?]*)?$", "=w512", image_url)
-                      if not re.search(r"=w\\d+", image_url):
+                      image_url = re.sub(r"=w\d+(-h\d+)?(?:-[^?]*)?$", "=w512", image_url)
+                      if not re.search(r"=w\d+", image_url):
                           image_url = image_url.rstrip("/") + "=w512"
                       image_request = urllib.request.Request(
                           image_url, headers={"User-Agent": "Mozilla/5.0"}
