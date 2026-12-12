@@ -732,6 +732,7 @@ jobs:
                   "it.mediaset.infinitytv",
                   "com.spocky.projengmenu",
                   "com.newapp.live",
+                  "com.cxinventor.file.explorer",
               }
               if package_name not in curated_packages:
                   return None
@@ -924,6 +925,7 @@ jobs:
                       "it.mediaset.infinitytv",
                       "com.spocky.projengmenu",
                       "com.newapp.live",
+                      "com.cxinventor.file.explorer",
                   }:
                       try:
                           direct_source = apk_icon_source(package_name)
