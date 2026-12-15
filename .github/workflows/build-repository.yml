@@ -295,6 +295,40 @@ jobs:
                           pending_xml = list(xml_launcher_paths)
                           visited_xml = set()
                           referenced_bitmaps = set()
+
+                          # Adaptive launcher XML can use a VectorDrawable for
+                          # its foreground, while the same manifest icon resource
+                          # also contains pre-rendered density PNGs. Resolve the
+                          # android:icon resource ID itself so those original PNGs
+                          # are selected instead of trying to rasterize/recreate art.
+                          try:
+                              manifest_tree = subprocess.run(
+                                  [aapt, "dump", "xmltree", str(apk_file), "AndroidManifest.xml"],
+                                  check=True, capture_output=True, text=True
+                              ).stdout
+                              manifest_icon_ids = set()
+                              for manifest_line in manifest_tree.splitlines():
+                                  if re.search(r"\\bandroid:icon(?:\\([^)]*\\))?\\s*=", manifest_line):
+                                      manifest_icon_ids.update(
+                                          value.lower()
+                                          for value in re.findall(r"@?(0x[0-9a-fA-F]{8})", manifest_line)
+                                      )
+                              for resource_id in manifest_icon_ids:
+                                  for resource_path in resource_files.get(resource_id, []):
+                                      if resource_path.lower().endswith((".png", ".webp")):
+                                          referenced_bitmaps.add(resource_path)
+                              if referenced_bitmaps:
+                                  logging.info(
+                                      "DexTV: manifest android:icon resolved to original bitmap resources for %s: %s",
+                                      apk.get("packageName", apk_file),
+                                      ", ".join(sorted(referenced_bitmaps)),
+                                  )
+                          except Exception as exc:
+                              logging.warning(
+                                  "DexTV: manifest icon resource lookup failed for %s: %s",
+                                  apk.get("packageName", apk_file), exc,
+                              )
+
                           while pending_xml:
                               xml_path = pending_xml.pop()
                               if xml_path in visited_xml:
