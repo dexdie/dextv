@@ -794,34 +794,56 @@ jobs:
 
                   if not image_url or "play-lh.googleusercontent.com" not in image_url:
                       continue
-                  try:
-                      # Google Play's CDN supports the original/high-resolution
-                      # rendition; request 512px and validate the actual image bytes.
-                      image_url = re.sub(r"=w\d+(-h\d+)?(?:-[^?]*)?$", "=w512", image_url)
-                      if not re.search(r"=w\d+", image_url):
-                          image_url = image_url.rstrip("/") + "=w512"
-                      image_request = urllib.request.Request(
-                          image_url, headers={"User-Agent": "Mozilla/5.0"}
-                      )
-                      with urllib.request.urlopen(image_request, timeout=20) as response:
-                          data = response.read()
-                      with Image.open(io.BytesIO(data)) as check:
-                          width, height = check.size
-                          check.verify()
-                      if width < 128 or height < 128 or max(width, height) > 4096:
-                          raise ValueError(f"Play Store artwork has unsuitable dimensions {width}x{height}")
-                      if max(width, height) / min(width, height) > 1.2:
-                          raise ValueError(f"Play Store artwork is not square: {width}x{height}")
-                      print(
-                          f"DexTV: found Google Play artwork by package ID "
-                          f"{package_name} ({width}x{height}); using live result"
-                      )
-                      return data, f"Google Play ({package_name})"
-                  except Exception as exc:
-                      print(
-                          f"DexTV: Google Play image validation/download failed for "
-                          f"{package_name} [{language}-{country}]: {exc}"
-                      )
+                  # Try the exact image URL first. Google Play uses multiple
+                  # CDN size suffixes (=s512, =w512-h512, etc.); blindly appending
+                  # another suffix can turn a valid URL into HTTP 400.
+                  image_candidates = [image_url]
+                  for suffix in ("=s512", "=w512-h512", "=w512"):
+                      base = re.sub(r"=(?:w|s)\\d+(?:-h\\d+)?(?:-[^?]*)?$", "", image_url)
+                      candidate = base + suffix
+                      if candidate not in image_candidates:
+                          image_candidates.append(candidate)
+
+                  last_image_error = None
+                  for candidate_index, candidate_url in enumerate(image_candidates):
+                      try:
+                          image_request = urllib.request.Request(
+                              candidate_url,
+                              headers={
+                                  "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) "
+                                                "AppleWebKit/537.36 Chrome/131.0 Safari/537.36",
+                                  "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+                                  "Referer": "https://play.google.com/",
+                              },
+                          )
+                          with urllib.request.urlopen(image_request, timeout=20) as response:
+                              data = response.read()
+                              content_type = response.headers.get("Content-Type", "")
+                          with Image.open(io.BytesIO(data)) as check:
+                              width, height = check.size
+                              check.verify()
+                          if width < 128 or height < 128 or max(width, height) > 4096:
+                              raise ValueError(f"Play Store artwork has unsuitable dimensions {width}x{height}")
+                          if max(width, height) / min(width, height) > 1.2:
+                              raise ValueError(f"Play Store artwork is not square: {width}x{height}")
+                          print(
+                              f"DexTV: found Google Play artwork by package ID "
+                              f"{package_name} ({width}x{height}, {len(data)} bytes, "
+                              f"candidate {candidate_index + 1}/{len(image_candidates)}, "
+                              f"content-type={content_type}); using live result"
+                          )
+                          return data, f"Google Play ({package_name})"
+                      except Exception as exc:
+                          last_image_error = exc
+                          print(
+                              f"DexTV: Play CDN candidate {candidate_index + 1}/{len(image_candidates)} "
+                              f"failed for {package_name}: {type(exc).__name__}: {exc}; "
+                              f"url={candidate_url[:240]}"
+                          )
+                  print(
+                      f"DexTV: all Play CDN image variants failed for {package_name} "
+                      f"[{language}-{country}]: {last_image_error}"
+                  )
               return None
 
           def apk_icon_source(package_name):
