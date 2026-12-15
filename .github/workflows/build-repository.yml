@@ -197,7 +197,7 @@ jobs:
                       # are verified against its manifest/resources.arsc; keep this
                       # package-scoped so unrelated APK artwork is never selected.
                       if apk.get("packageName") == "com.wolf.google.lm":
-                          launcher_manager_icon = "res/CG.png"
+                          launcher_manager_icon = "res/C9.png"
                           if launcher_manager_icon in members:
                               apk["icons_src"] = {
                                   density: launcher_manager_icon
