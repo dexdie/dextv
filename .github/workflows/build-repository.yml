@@ -681,6 +681,14 @@ jobs:
       - name: Aggiunge descrizioni e date originali delle app
         run: python scripts/enrich-index-metadata.py
 
+      - name: Ripristina cache delle icone Google Play
+        uses: actions/cache@v4
+        with:
+          path: .icon-cache
+          key: dextv-play-icons-${{ github.run_id }}
+          restore-keys: |
+            dextv-play-icons-
+
       - name: Ottimizza le icone delle app
         env:
           KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
@@ -713,8 +721,8 @@ jobs:
           def icon_file(icon_name):
               return repo / str(icon_name).lstrip("/")
 
-          # Google Play is the primary artwork source for every indexed app;
-          # verified alternative artwork and APK extraction are fallbacks.
+          # Google Play is the primary source; verified mirrors and persistent
+          # package-scoped Play cache are final fallbacks before APK artwork.
           class PlayStoreImageParser(HTMLParser):
               def __init__(self):
                   super().__init__()
@@ -816,7 +824,14 @@ jobs:
                           f"DexTV: found Google Play artwork by package ID "
                           f"{package_name} ({width}x{height}); using live result without caching"
                       )
-                      return data, f"Google Play ({package_name})"                      return data, f"Google Play ({package_name})"
+                      cache_path = Path(".icon-cache") / f"{package_name}.img"
+                      cache_path.parent.mkdir(parents=True, exist_ok=True)
+                      cache_path.write_bytes(data)
+                      print(
+                          f"DexTV: found Google Play artwork by package ID "
+                          f"{package_name} ({width}x{height}); updated persistent cache"
+                      )
+                      return data, f"Google Play ({package_name})"
                   except Exception as exc:
                       print(
                           f"DexTV: Google Play image validation/download failed for "
@@ -889,6 +904,29 @@ jobs:
                               )
                               return archive.read(chosen), f"{apk_path.name}:{chosen}"
                   print("WARNING TFLIX: matching APK or original 512px launcher artwork not found; keeping extracted icon")
+
+              # Last resort before the APK's own icon: reuse a previously
+              # verified Google Play image for this exact package ID.
+              cache_path = Path(".icon-cache") / f"{package_name}.img"
+              if cache_path.is_file():
+                  try:
+                      cached_data = cache_path.read_bytes()
+                      with Image.open(io.BytesIO(cached_data)) as check:
+                          width, height = check.size
+                          check.verify()
+                      if (
+                          width >= 128 and height >= 128
+                          and max(width, height) <= 4096
+                          and max(width, height) / min(width, height) <= 1.2
+                      ):
+                          print(
+                              f"DexTV: using last-resort cached Google Play artwork "
+                              f"for {package_name} ({width}x{height})"
+                          )
+                          return cached_data, f"Google Play cache ({package_name})"
+                      print(f"WARNING {package_name}: invalid cached icon dimensions; ignoring cache")
+                  except Exception as exc:
+                      print(f"WARNING {package_name}: unreadable cached icon; ignoring cache: {exc}")
 
               # For apps without an official Play artwork override, use the
               # highest-resolution icon already extracted by F-Droid from the APK.
