@@ -197,7 +197,7 @@ jobs:
                       # are verified against its manifest/resources.arsc; keep this
                       # package-scoped so unrelated APK artwork is never selected.
                       if apk.get("packageName") == "com.wolf.google.lm":
-                          launcher_manager_icon = "res/C9.png"
+                          launcher_manager_icon = "res/CG.png"
                           if launcher_manager_icon in members:
                               apk["icons_src"] = {
                                   density: launcher_manager_icon
@@ -1039,6 +1039,28 @@ jobs:
                           f"WARNING {package_name}: Play Store artwork lookup "
                           f"failed safely: {type(exc).__name__}: {exc}"
                       )
+
+                  # Launcher Manager-atv: publish the original APK PNG byte-for-byte.
+                  # Do not crop transparent padding, resize, or place it on a new canvas.
+                  if package_name == "com.wolf.google.lm" and not direct_source and path not in updated_files:
+                      try:
+                          original_data = source_path.read_bytes()
+                          with Image.open(io.BytesIO(original_data)) as original_check:
+                              original_check.verify()
+                          path.write_bytes(original_data)
+                          updated_files[path] = (
+                              "/" + path.relative_to(repo).as_posix(),
+                              hashlib.sha256(original_data).hexdigest(),
+                              len(original_data),
+                          )
+                          print(
+                              f"OK {package_name}: published original APK icon unchanged "
+                              f"({source_path}, {len(original_data)} bytes)"
+                          )
+                      except Exception as exc:
+                          print(f"WARNING {package_name}: original APK icon could not be preserved: {exc}")
+                          skipped += 1
+                          continue
 
                   # If no verified Play Store image is available, use the APK icon.
                   if path not in updated_files:
