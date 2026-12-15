@@ -203,6 +203,10 @@ jobs:
                   )
                   aapt = aapt_candidates[-1] if aapt_candidates else None
                   xml_launcher_paths = []
+                  # Keep APK members available even when aapt reports only an
+                  # XML launcher resource; the resolver below follows its drawable refs.
+                  with zipfile.ZipFile(apk_file) as zf:
+                      members = set(zf.namelist())
                   if aapt:
                       try:
                           output = subprocess.run(
@@ -221,8 +225,6 @@ jobs:
                                   elif icon_path.lower().endswith((".png", ".webp")):
                                       resolved[match.group(1)] = icon_path
                           if resolved:
-                              with zipfile.ZipFile(apk_file) as zf:
-                                  members = set(zf.namelist())
                               resolved = {
                                   density: path for density, path in resolved.items()
                                   if path in members
