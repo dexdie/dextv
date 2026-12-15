@@ -308,7 +308,7 @@ jobs:
                               ).stdout
                               manifest_icon_ids = set()
                               for manifest_line in manifest_tree.splitlines():
-                                  if re.search(r"\\bandroid:icon(?:\\([^)]*\\))?\\s*=", manifest_line):
+                                  if re.search(r"\bandroid:icon(?:\([^)]*\))?\s*=", manifest_line):
                                       manifest_icon_ids.update(
                                           value.lower()
                                           for value in re.findall(r"@?(0x[0-9a-fA-F]{8})", manifest_line)
