@@ -1062,95 +1062,72 @@ jobs:
                           skipped += 1
                           continue
 
-                  # If no verified Play Store image is available, use the APK icon.
+                  # Google Play artwork is already professionally composed: preserve its
+                  # full frame, proportions, padding, and visual scale. Do not crop it
+                  # or place it on a new 512px canvas. Play fetches are requested at 512px.
                   if path not in updated_files:
                       try:
                           if direct_source:
                               source_bytes, source_label = direct_source
-                              source_context = Image.open(io.BytesIO(source_bytes))
+                              with Image.open(io.BytesIO(source_bytes)) as source:
+                                  if source.width > 4096 or source.height > 4096:
+                                      raise ValueError(f"source image exceeds 4096px: {source.size}")
+                                  source.load()
+                                  image = ImageOps.exif_transpose(source).convert("RGBA")
+                              image.save(path, format="PNG", optimize=True)
+                              data = path.read_bytes()
+                              with Image.open(path) as check:
+                                  check.verify()
+                              updated_files[path] = (
+                                  "/" + path.relative_to(repo).as_posix(),
+                                  hashlib.sha256(data).hexdigest(),
+                                  len(data),
+                              )
+                              with Image.open(path) as check:
+                                  final_size = check.size
+                              print(
+                                  f"OK {package_name}: preserved complete artwork from "
+                                  f"{source_label} ({final_size[0]}x{final_size[1]}); "
+                                  f"no crop or canvas normalization ({len(data)} bytes)"
+                              )
+                              processed += 1
                           else:
+                              # APK fallback: prefer the highest-density extracted
+                              # launcher bitmap. Normalize only this fallback path.
                               source_label = str(source_path.relative_to(repo))
-                              source_context = Image.open(source_path)
-                          with source_context as source:
-                              if source.width > 4096 or source.height > 4096:
-                                  raise ValueError(f"source image exceeds 4096px: {source.size}")
-                              source.load()
-                              image = ImageOps.exif_transpose(source).convert("RGBA")
-                          # Identify the visible logo against the original
-                          # corner color. Keep that background, but scale the
-                          # actual mark to a common 400px visual footprint so
-                          # Flicky shows comparable logo sizes.
-                          canvas_background = (0, 0, 0, 0)
-                          if package_name == "it.mediaset.infinitytv":
-                              # Keep this app's complete square artwork as-is.
-                              # Do not crop the dark background or rescale the visible
-                              # lettering: Flicky should receive the original square icon.
-                              image.thumbnail((512, 512), Image.Resampling.LANCZOS)
-                              canvas_background = (0, 0, 0, 0)
-                          elif package_name in (
-                              "it.rainet.androidtv",
-                              "com.cricfytv.sports",
-                          ):
-                              from PIL import ImageChops
-                              rgb = image.convert("RGB")
-                              background_rgb = rgb.getpixel((0, 0))
-                              background = Image.new("RGB", rgb.size, background_rgb)
-                              foreground_mask = ImageChops.difference(rgb, background).convert("L")
-                              foreground_mask = foreground_mask.point(
-                                  lambda value: 255 if value > 20 else 0
-                              )
-                              artwork_bbox = foreground_mask.getbbox()
-                              target_width = 400
-                              if artwork_bbox:
-                                  left, top, right, bottom = artwork_bbox
-                                  pad = 4 if package_name == "it.mediaset.infinitytv" else max(4, int(max(right-left, bottom-top) * 0.035))
-                                  artwork_bbox = (
-                                      max(0, left-pad), max(0, top-pad),
-                                      min(image.width, right+pad),
-                                      min(image.height, bottom+pad),
-                                  )
-                                  image = image.crop(artwork_bbox)
-                              scale = min(target_width / image.width, 400 / image.height)
-                              image = image.resize(
-                                  (
-                                      max(1, round(image.width * scale)),
-                                      max(1, round(image.height * scale)),
-                                  ),
-                                  Image.Resampling.LANCZOS,
-                              )
-                              canvas_background = (*background_rgb, 255)
-                          else:
-                              alpha_bbox = image.getchannel("A").getbbox()
-                              if alpha_bbox:
-                                  image = image.crop(alpha_bbox)
+                              with Image.open(source_path) as source:
+                                  if source.width > 4096 or source.height > 4096:
+                                      raise ValueError(f"source image exceeds 4096px: {source.size}")
+                                  source.load()
+                                  image = ImageOps.exif_transpose(source).convert("RGBA")
+
                               if image.width < 64 or image.height < 64:
                                   raise ValueError(
                                       f"refusing invalid tiny icon {image.width}x{image.height}; "
                                       "no reliable APK launcher artwork was found"
                                   )
+                              # Preserve the source frame and transparent padding.
+                              # Only downscale oversized APK artwork; never enlarge it.
                               image.thumbnail((512, 512), Image.Resampling.LANCZOS)
-
-                          canvas = Image.new("RGBA", (512, 512), canvas_background)
-                          canvas.alpha_composite(image, ((512-image.width)//2, (512-image.height)//2))
-                          canvas.save(path, format="PNG", optimize=True)
-                          data = path.read_bytes()
-                          with Image.open(path) as check:
-                              check.verify()
-                          updated_files[path] = (
-                              "/" + path.relative_to(repo).as_posix(),
-                              hashlib.sha256(data).hexdigest(),
-                              len(data),
-                          )
-                          print(
-                              f"OK {package_name}: used {source_label} "
-                              f"({image.width}x{image.height} after transparent-padding crop) "
-                              f"-> indexed 512x512 ({len(data)} bytes)"
-                          )
-                          processed += 1
+                              image.save(path, format="PNG", optimize=True)
+                              data = path.read_bytes()
+                              with Image.open(path) as check:
+                                  check.verify()
+                              updated_files[path] = (
+                                  "/" + path.relative_to(repo).as_posix(),
+                                  hashlib.sha256(data).hexdigest(),
+                                  len(data),
+                              )
+                              print(
+                                  f"OK {package_name}: preserved APK launcher frame from "
+                                  f"{source_label} ({image.width}x{image.height}); "
+                                  f"downscaled only if larger than 512px ({len(data)} bytes)"
+                              )
+                              processed += 1
                       except Exception as exc:
                           # A bad icon is isolated to this package; never fail the
                           # repository build or discard its APK/index entry.
-                          print(f"WARNING {package_name}: icon normalization skipped safely ({source_path}): {type(exc).__name__}: {exc}")
+                          print(f"WARNING {package_name}: icon processing skipped safely ({source_path}): {type(exc).__name__}: {exc}")
                           skipped += 1
                           continue
 
