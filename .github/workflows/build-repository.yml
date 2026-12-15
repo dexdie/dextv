@@ -799,7 +799,7 @@ jobs:
                   # another suffix can turn a valid URL into HTTP 400.
                   image_candidates = [image_url]
                   for suffix in ("=s512", "=w512-h512", "=w512"):
-                      base = re.sub(r"=(?:w|s)\\d+(?:-h\\d+)?(?:-[^?]*)?$", "", image_url)
+                      base = re.sub(r"=(?:w|s)\d+(?:-h\d+)?(?:-[^?]*)?$", "", image_url)
                       candidate = base + suffix
                       if candidate not in image_candidates:
                           image_candidates.append(candidate)
