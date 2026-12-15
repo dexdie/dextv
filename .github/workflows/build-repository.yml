@@ -192,6 +192,23 @@ jobs:
                           )
                           return apk
 
+                      # Launcher Manager-atv ships its original launcher icon in
+                      # obfuscated root-level res/*.png files. These exact paths
+                      # are verified against its manifest/resources.arsc; keep this
+                      # package-scoped so unrelated APK artwork is never selected.
+                      if apk.get("packageName") == "com.wolf.google.lm":
+                          launcher_manager_icon = "res/CG.png"
+                          if launcher_manager_icon in members:
+                              apk["icons_src"] = {
+                                  density: launcher_manager_icon
+                                  for density in ("65534", "640", "480", "320", "240", "160", "120")
+                              }
+                              logging.info(
+                                  "DexTV: extracted original Launcher Manager-atv icon %s",
+                                  launcher_manager_icon,
+                              )
+                              return apk
+
                   # Prefer Android's own resource resolver (aapt): it resolves
                   # adaptive/wrapper XML launcher declarations to the actual
                   # density-specific bitmap files. Keep the existing XML map
