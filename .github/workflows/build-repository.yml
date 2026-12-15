@@ -276,21 +276,34 @@ jobs:
                               check=True, capture_output=True, text=True
                           ).stdout
                           resource_files = {}
+                          resource_files_by_name = {}
                           current_resource = None
+                          current_resource_name = None
                           for line in resource_dump.splitlines():
                               resource_match = re.match(
                                   r"\s*resource\s+(0x[0-9a-fA-F]+)", line
                               )
                               if resource_match:
                                   current_resource = resource_match.group(1).lower()
+                                  name_match = re.search(
+                                      r":(?:mipmap|drawable)/([A-Za-z0-9_.-]+)\s*:", line
+                                  )
+                                  current_resource_name = (
+                                      name_match.group(1) if name_match else None
+                                  )
                                   continue
                               file_match = re.search(
                                   r"\(file\)\s+(res/[^\s)]+)", line
                               )
                               if current_resource and file_match:
+                                  resource_path = file_match.group(1)
                                   resource_files.setdefault(current_resource, []).append(
-                                      file_match.group(1)
+                                      resource_path
                                   )
+                                  if current_resource_name:
+                                      resource_files_by_name.setdefault(
+                                          current_resource_name, []
+                                      ).append(resource_path)
 
                           pending_xml = list(xml_launcher_paths)
                           visited_xml = set()
@@ -307,14 +320,25 @@ jobs:
                                   check=True, capture_output=True, text=True
                               ).stdout
                               manifest_icon_ids = set()
+                              manifest_icon_names = set()
                               for manifest_line in manifest_tree.splitlines():
                                   if re.search(r"\bandroid:icon(?:\([^)]*\))?\s*=", manifest_line):
-                                      manifest_icon_ids.update(
-                                          value.lower()
-                                          for value in re.findall(r"@?(0x[0-9a-fA-F]{8})", manifest_line)
+                                      icon_value = re.search(
+                                          r"\bandroid:icon(?:\([^)]*\))?\s*=\s*@([^\s]+)",
+                                          manifest_line,
                                       )
+                                      if icon_value:
+                                          value = icon_value.group(1).strip()
+                                          if re.fullmatch(r"0x[0-9a-fA-F]{8}", value):
+                                              manifest_icon_ids.add(value.lower())
+                                          elif "/" in value:
+                                              manifest_icon_names.add(value.rsplit("/", 1)[-1])
                               for resource_id in manifest_icon_ids:
                                   for resource_path in resource_files.get(resource_id, []):
+                                      if resource_path.lower().endswith((".png", ".webp")):
+                                          referenced_bitmaps.add(resource_path)
+                              for resource_name in manifest_icon_names:
+                                  for resource_path in resource_files_by_name.get(resource_name, []):
                                       if resource_path.lower().endswith((".png", ".webp")):
                                           referenced_bitmaps.add(resource_path)
                               if referenced_bitmaps:
