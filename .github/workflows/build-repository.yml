@@ -681,14 +681,6 @@ jobs:
       - name: Aggiunge descrizioni e date originali delle app
         run: python scripts/enrich-index-metadata.py
 
-      - name: Ripristina cache delle icone Google Play
-        uses: actions/cache@v4
-        with:
-          path: .icon-cache
-          key: dextv-play-icons-${{ github.run_id }}
-          restore-keys: |
-            dextv-play-icons-
-
       - name: Ottimizza le icone delle app
         env:
           KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
@@ -722,7 +714,7 @@ jobs:
               return repo / str(icon_name).lstrip("/")
 
           # Google Play is the primary artwork source for every indexed app;
-          # persistent package-scoped cache and APK extraction are fallbacks.
+          # verified alternative artwork and APK extraction are fallbacks.
           class PlayStoreImageParser(HTMLParser):
               def __init__(self):
                   super().__init__()
@@ -820,14 +812,11 @@ jobs:
                           raise ValueError(f"Play Store artwork has unsuitable dimensions {width}x{height}")
                       if max(width, height) / min(width, height) > 1.2:
                           raise ValueError(f"Play Store artwork is not square: {width}x{height}")
-                      cache_path = Path(".icon-cache") / f"{package_name}.img"
-                      cache_path.parent.mkdir(parents=True, exist_ok=True)
-                      cache_path.write_bytes(data)
                       print(
                           f"DexTV: found Google Play artwork by package ID "
-                          f"{package_name} ({width}x{height}); updated persistent cache"
+                          f"{package_name} ({width}x{height}); using live result without caching"
                       )
-                      return data, f"Google Play ({package_name})"
+                      return data, f"Google Play ({package_name})"                      return data, f"Google Play ({package_name})"
                   except Exception as exc:
                       print(
                           f"DexTV: Google Play image validation/download failed for "
@@ -837,8 +826,8 @@ jobs:
 
           def apk_icon_source(package_name):
               # Always try the exact Android package ID on Google Play first.
-              # The function then checks the package-scoped persistent cache and
-              # any verified compatibility fallback before APK artwork is used.
+              # If live Play lookup fails, use verified alternative artwork
+              # and finally the APK's own launcher icon.
               if package_name not in play_icon_cache:
                   play_icon_cache[package_name] = lookup_play_store_icon(package_name)
               if play_icon_cache[package_name]:
@@ -847,64 +836,6 @@ jobs:
               # Use the last verified Play image only after trying the live
               # package-ID lookup. Cache files are package-scoped and validated
               # before use, so one app can never inherit another app's artwork.
-              cache_path = Path(".icon-cache") / f"{package_name}.img"
-              if cache_path.is_file():
-                  try:
-                      cached_data = cache_path.read_bytes()
-                      with Image.open(io.BytesIO(cached_data)) as check:
-                          width, height = check.size
-                          check.verify()
-                      if (
-                          width >= 128 and height >= 128
-                          and max(width, height) <= 4096
-                          and max(width, height) / min(width, height) <= 1.2
-                      ):
-                          print(
-                              f"DexTV: using last verified Google Play image "
-                              f"from persistent cache for {package_name} ({width}x{height})"
-                          )
-                          return cached_data, f"Google Play persistent cache ({package_name})"
-                      print(f"WARNING {package_name}: invalid persistent icon cache; ignoring it")
-                  except Exception as exc:
-                      print(f"WARNING {package_name}: unreadable persistent icon cache; ignoring it: {exc}")
-
-              # Compatibility fallback: previously verified Google Play artwork
-              # for these package IDs, used only if live Play Store lookup fails.
-              known_play_icons = {
-                  "it.rainet.androidtv": (
-                      "https://play-lh.googleusercontent.com/"
-                      "Qn6nxSZwvKh8joOk-rJLhCtMEF4pXZLntFcMBuCOCm5JQkF0XIa7v1N1nkxwQASLshGeowejyDFlokiwaYR_Aw=w512"
-                  ),
-                  "it.mediaset.infinitytv": (
-                      "https://play-lh.googleusercontent.com/"
-                      "CKSYsgxnPYNSXckVx_CcEBYscXr1_HODYmqWTahDCIM_z3Cq8ThmjJVEcJnx-PJmbouhHmJ0vZGWp_C7bEVmDg=w512"
-                  ),
-                  "pl.solidexplorer2": (
-                      "https://play-lh.googleusercontent.com/"
-                      "8TYqGVCV5BgN623s6nBzxatxLlmRotCINOvZHr4BrVvvdIV9RGWR97tAtwdpDtdm9d7hWgLh1d0A0PbqfLwLEkc=w512"
-                  ),
-                  "com.cxinventor.file.explorer": (
-                      "https://play-lh.googleusercontent.com/"
-                      "T5b-eBEMLhyV9HnXiaGOwP4D8y08OYookcd78U43z1VkbCCs_IZ1igctGrCB00Czz4yDhOKnxSIMyNtQllr0=w512"
-                  ),
-              }
-              fallback_url = known_play_icons.get(package_name)
-              if fallback_url:
-                  try:
-                      request = urllib.request.Request(
-                          fallback_url, headers={"User-Agent": "Mozilla/5.0"}
-                      )
-                      with urllib.request.urlopen(request, timeout=20) as response:
-                          data = response.read()
-                      with Image.open(io.BytesIO(data)) as check:
-                          width, height = check.size
-                          check.verify()
-                      if width >= 128 and height >= 128:
-                          print(f"DexTV: using cached official Play artwork for {package_name}")
-                          return data, f"Google Play cached artwork ({package_name})"
-                  except Exception as exc:
-                      print(f"WARNING {package_name} cached Play artwork failed: {exc}")
-
               # Last-resort verified mirror for artwork matching the app's Play Store listing, when Play itself blocks the runner
               # blocks automated requests and whose APK declares a vector-only icon.
               # This is consulted only after the package-ID Play Store lookup.
