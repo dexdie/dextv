@@ -571,82 +571,6 @@ jobs:
               yaml.safe_dump(config, f, sort_keys=False)
           PY
 
-      - name: Prepara icona DexTV ad alta risoluzione
-        run: |
-          set -euo pipefail
-          APK=$(find repo -maxdepth 1 -type f -iname '*CRICFy*.apk' -print -quit)
-          if [ -z "$APK" ]; then
-            echo "INFO: CRICFy APK not present; skipping its optional icon enhancement"
-            exit 0
-          fi
-          python - "$APK" <<'PY' || echo "::warning::CRICFy icon enhancement failed; original APK retained"
-          import sys, zipfile, io, shutil, tempfile, os
-          from pathlib import Path
-          from PIL import Image
-          from androguard.core.apk import APK
-          apk_path = Path(sys.argv[1])
-          parsed = APK(str(apk_path))
-          resources = parsed.get_android_resources()
-          configs = resources.get_resolved_res_configs(0x7F100001)
-          candidates = []
-          for config, value in configs:
-              if isinstance(value, str) and value.lower().endswith((".webp", ".png")):
-                  candidates.append((str(config), value))
-          if not candidates:
-              raise SystemExit("No bitmap found for exact ic_launcher_foreground resource")
-          # Select the actual largest bitmap, not the last resource-table entry.
-          with zipfile.ZipFile(apk_path, "r") as zin:
-              members = set(zin.namelist())
-              available = []
-              for config, path in candidates:
-                  if path not in members:
-                      continue
-                  try:
-                      with Image.open(io.BytesIO(zin.read(path))) as candidate:
-                          available.append((
-                              candidate.width * candidate.height,
-                              candidate.width,
-                              candidate.height,
-                              str(config),
-                              path,
-                          ))
-                  except Exception as exc:
-                      print(f"Skipping unreadable foreground {path}: {exc}")
-              if not available:
-                  raise SystemExit("No readable bitmap found for exact foreground resource")
-              pixels, width, height, config, source = max(available)
-              print("CRICFy foreground variants (pixels, WxH, config, path):")
-              for item in sorted(available, reverse=True):
-                  print(f"  {item[0]}, {item[1]}x{item[2]}, {item[3]}, {item[4]}")
-              foreground = Image.open(io.BytesIO(zin.read(source))).convert("RGBA")
-              # Adaptive foregrounds reserve transparent safety margins for
-              # Android's launcher mask. DexTV displays a square repository
-              # icon, so crop those margins and enlarge the artwork itself.
-              alpha_bbox = foreground.getchannel("A").getbbox()
-              if alpha_bbox:
-                  foreground = foreground.crop(alpha_bbox)
-              canvas = Image.new("RGBA", (width, height), (255, 255, 255, 255))
-              foreground.thumbnail(
-                  (int(width * 0.94), int(height * 0.94)),
-                  Image.Resampling.LANCZOS,
-              )
-              canvas.alpha_composite(
-                  foreground,
-                  ((width - foreground.width) // 2, (height - foreground.height) // 2),
-              )
-              out = io.BytesIO()
-              canvas.convert("RGB").save(out, format="PNG", optimize=True)
-              png = out.getvalue()
-              tmp = apk_path.with_suffix(".tmp.apk")
-              with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
-                  for item in zin.infolist():
-                      if item.filename != "res/dextv_launcher.png":
-                          zout.writestr(item, zin.read(item.filename))
-                  zout.writestr("res/dextv_launcher.png", png)
-          os.replace(tmp, apk_path)
-          print(f"Rendered highest-resolution adaptive icon: {source} ({width}x{height}, {pixels} pixels) -> res/dextv_launcher.png ({len(png)} bytes)")
-          PY
-
       - name: Verifica e sistema le firme APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
@@ -991,28 +915,6 @@ jobs:
                           f"WARNING {package_name}: Play Store artwork lookup "
                           f"failed safely: {type(exc).__name__}: {exc}"
                       )
-
-                  # Launcher Manager-atv: publish the original APK PNG byte-for-byte.
-                  # Do not crop transparent padding, resize, or place it on a new canvas.
-                  if package_name == "com.wolf.google.lm" and not direct_source and path not in updated_files:
-                      try:
-                          original_data = source_path.read_bytes()
-                          with Image.open(io.BytesIO(original_data)) as original_check:
-                              original_check.verify()
-                          path.write_bytes(original_data)
-                          updated_files[path] = (
-                              "/" + path.relative_to(repo).as_posix(),
-                              hashlib.sha256(original_data).hexdigest(),
-                              len(original_data),
-                          )
-                          print(
-                              f"OK {package_name}: published original APK icon unchanged "
-                              f"({source_path}, {len(original_data)} bytes)"
-                          )
-                      except Exception as exc:
-                          print(f"WARNING {package_name}: original APK icon could not be preserved: {exc}")
-                          skipped += 1
-                          continue
 
                   # Apply exactly the same normalization to every app and every source
                   # (Google Play or APK): trim transparent padding, then fit the visible
