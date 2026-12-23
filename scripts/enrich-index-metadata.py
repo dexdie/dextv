@@ -12,7 +12,47 @@ REPO = Path("repo")
 INCOMING = Path("incoming")
 INDEX = REPO / "index-v2.json"
 
-# Curated descriptions are published as localized F-Droid metadata.
+# Short card summaries shown by clients such as Flicky (localized F-Droid summary).
+SUMMARIES = {
+    "com.cricfytv.sports": {
+        "it-IT": "Sport e cricket in streaming.",
+        "en-US": "Sports and cricket streaming.",
+    },
+    "it.mediaset.infinitytv": {
+        "it-IT": "Programmi, film, serie TV e dirette Mediaset.",
+        "en-US": "Mediaset shows, films, series and live channels.",
+    },
+    "com.spocky.projengmenu": {
+        "it-IT": "Launcher alternativo personalizzabile per Android TV.",
+        "en-US": "Customizable alternative launcher for Android TV.",
+    },
+    "it.rainet.androidtv": {
+        "it-IT": "Dirette Rai e contenuti on demand.",
+        "en-US": "Live Rai channels and on-demand content.",
+    },
+    "pl.solidexplorer2": {
+        "it-IT": "File manager con doppio pannello e supporto cloud.",
+        "en-US": "Dual-pane file manager with cloud support.",
+    },
+    "com.cxinventor.file.explorer": {
+        "it-IT": "Gestisci file locali e di rete in modo semplice.",
+        "en-US": "Easily manage local and network files.",
+    },
+    "com.rosan.installer.x.revived": {
+        "it-IT": "Installa e gestisci file APK su Android.",
+        "en-US": "Install and manage APK files on Android.",
+    },
+    "com.wolf.google.lm": {
+        "it-IT": "Gestisci il launcher predefinito di Android TV.",
+        "en-US": "Manage the default launcher on Android TV.",
+    },
+    "com.newapp.live": {
+        "it-IT": "App multimediale per la riproduzione di video.",
+        "en-US": "Media app for video playback.",
+    },
+}
+
+# Full app descriptions are published as localized F-Droid metadata.
 DESCRIPTIONS = {
     "com.cricfytv.sports": {
         "it-IT": "CRICFy TV è un'app dedicata ai contenuti sportivi e al cricket.",
@@ -166,6 +206,9 @@ def main():
     changed = 0
     for package, record in packages.items():
         metadata = record.setdefault("metadata", {})
+        if package in SUMMARIES:
+            metadata["summary"] = SUMMARIES[package]
+            changed += 1
         if package in DESCRIPTIONS:
             metadata["description"] = DESCRIPTIONS[package]
             changed += 1
@@ -193,7 +236,7 @@ def main():
         json.dumps(index, ensure_ascii=False, separators=(",", ":")) + "\n",
         encoding="utf-8",
     )
-    missing = sorted(set(DESCRIPTIONS) - set(packages))
+    missing = sorted((set(DESCRIPTIONS) | set(SUMMARIES)) - set(packages))
     print(f"Enriched {changed} app metadata fields in index-v2.json.")
     if missing:
         print("INFO: no current index entry for curated package(s): " + ", ".join(missing))
