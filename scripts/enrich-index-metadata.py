@@ -36,6 +36,14 @@ DESCRIPTIONS = {
         "it-IT": "Cx File Explorer è un file manager per esplorare, organizzare, condividere e gestire file locali e di rete.",
         "en-US": "Cx File Explorer helps browse, organize, share and manage local and network files.",
     },
+    "com.rosan.installer.x.revived": {
+        "it-IT": "InstallerX Revived è un programma di installazione per Android che aiuta a installare e gestire i file APK.",
+        "en-US": "InstallerX Revived is an Android installer for installing and managing APK files.",
+    },
+    "com.wolf.google.lm": {
+        "it-IT": "Launcher Manager permette di gestire il launcher predefinito su Android TV e scegliere una schermata iniziale alternativa.",
+        "en-US": "Launcher Manager lets you manage the default launcher on Android TV and choose an alternative home screen.",
+    },
     "com.newapp.live": {
         "it-IT": "TFlix è un'app multimediale per accedere ai contenuti video disponibili tramite il servizio.",
         "en-US": "TFlix is a media app for accessing video content provided through its service.",
