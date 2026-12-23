@@ -8,6 +8,7 @@ on:
     paths:
       - "incoming/**"
       - "config.yml"
+      - "scripts/**"
       - ".github/workflows/build-repository.yml"
   release:
     types: [published]
