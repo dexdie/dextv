@@ -50,7 +50,7 @@ SUMMARIES = {
         "it-IT": "Sport in streaming.",
         "en-US": "Media app for video playback.",
     },
-    "com.teamsmart.videomanager.tv": {
+    "org.smarttube.stable": {
         "it-IT": "Client YouTube per Android TV.",
         "en-US": "YouTube client for Android TV.",
     },
@@ -98,7 +98,7 @@ DESCRIPTIONS = {
         "it-IT": "TFlix è un'app multimediale per accedere ai contenuti video disponibili tramite il servizio.",
         "en-US": "TFlix is a media app for accessing video content provided through its service.",
     },
-    "com.teamsmart.videomanager.tv": {
+    "org.smarttube.stable": {
         "it-IT": "SmartTube è un client multimediale open source per Android TV e TV box, con interfaccia ottimizzata per il telecomando, riproduzione fino a 8K, HDR e 60 fps, controllo della velocità, chat live e integrazione SponsorBlock. Non richiede Google Play Services.",
         "en-US": "SmartTube is an open-source media client for Android TV and TV boxes, with a remote-friendly interface, playback up to 8K, HDR and 60 fps, speed controls, live chat and SponsorBlock integration. Google Play Services are not required.",
     },
