@@ -88,14 +88,14 @@ def google_play_author(package):
 
     # Read the visible label of Google's developer-profile link.
     patterns = [
-        r'<a[^>]+href=["\\'][^"\\']*/store/apps/dev\\?id=[^"\\']*["\\'][^>]*>(.*?)</a>',
-        r'"author"\\s*:\\s*\\{[^{}]*"name"\\s*:\\s*"([^"]+)"',
+        r"""<a[^>]+href=["'][^"']*/store/apps/dev\?id=[^"']*["'][^>]*>(.*?)</a>""",
+        r'"author"\s*:\s*\{[^{}]*"name"\s*:\s*"([^"]+)"',
     ]
     for pattern in patterns:
         match = re.search(pattern, html, re.IGNORECASE | re.DOTALL)
         if match:
             value = re.sub(r"<[^>]+>", " ", match.group(1))
-            value = re.sub(r"\\s+", " ", value)
+            value = re.sub(r"\s+", " ", value)
             value = value.replace("&amp;", "&").replace("&#39;", "'").strip()
             if value and len(value) <= 120:
                 return value
@@ -119,8 +119,8 @@ def apk_embedded_author(apk, aapt):
         if not re.search(r"meta-data", line, re.IGNORECASE):
             continue
         window = "\n".join(lines[index:index + 5])
-        name = re.search(r'android:name[^=]*=\\s*"([^"]+)"', window, re.IGNORECASE)
-        value = re.search(r'android:value[^=]*=\\s*"([^"]+)"', window, re.IGNORECASE)
+        name = re.search(r'android:name[^=]*=\s*"([^"]+)"', window, re.IGNORECASE)
+        value = re.search(r'android:value[^=]*=\s*"([^"]+)"', window, re.IGNORECASE)
         if name and value and re.search(r"(author|developer|publisher)", name.group(1), re.IGNORECASE):
             candidate = value.group(1).strip()
             if candidate and len(candidate) <= 120:
