@@ -4,6 +4,8 @@ import glob
 import json
 import re
 import subprocess
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 REPO = Path("repo")
@@ -66,6 +68,66 @@ def package_id(apk, aapt):
         raise RuntimeError(f"Package ID not found in {apk.name}")
     return match.group(1)
 
+
+def google_play_author(package):
+    """Return the developer name published by Google Play, if available."""
+    url = "https://play.google.com/store/apps/details?id=" + package + "&hl=en&gl=us"
+    request = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36",
+            "Accept-Language": "en-US,en;q=0.9",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            html = response.read().decode("utf-8", errors="replace")
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        print(f"INFO: Google Play author unavailable for {package}: {exc}")
+        return None
+
+    # Read the visible label of Google's developer-profile link.
+    patterns = [
+        r'<a[^>]+href=["\\'][^"\\']*/store/apps/dev\\?id=[^"\\']*["\\'][^>]*>(.*?)</a>',
+        r'"author"\\s*:\\s*\\{[^{}]*"name"\\s*:\\s*"([^"]+)"',
+    ]
+    for pattern in patterns:
+        match = re.search(pattern, html, re.IGNORECASE | re.DOTALL)
+        if match:
+            value = re.sub(r"<[^>]+>", " ", match.group(1))
+            value = re.sub(r"\\s+", " ", value)
+            value = value.replace("&amp;", "&").replace("&#39;", "'").strip()
+            if value and len(value) <= 120:
+                return value
+    print(f"INFO: Google Play page has no readable developer label for {package}.")
+    return None
+
+
+def apk_embedded_author(apk, aapt):
+    """Use APK metadata only when it explicitly declares an author/developer."""
+    try:
+        output = subprocess.run(
+            [aapt, "dump", "xmltree", str(apk), "AndroidManifest.xml"],
+            check=True, capture_output=True, text=True,
+        ).stdout
+    except (subprocess.CalledProcessError, OSError) as exc:
+        print(f"INFO: APK author metadata unavailable in {apk.name}: {exc}")
+        return None
+
+    lines = output.splitlines()
+    for index, line in enumerate(lines):
+        if not re.search(r"meta-data", line, re.IGNORECASE):
+            continue
+        window = "\n".join(lines[index:index + 5])
+        name = re.search(r'android:name[^=]*=\\s*"([^"]+)"', window, re.IGNORECASE)
+        value = re.search(r'android:value[^=]*=\\s*"([^"]+)"', window, re.IGNORECASE)
+        if name and value and re.search(r"(author|developer|publisher)", name.group(1), re.IGNORECASE):
+            candidate = value.group(1).strip()
+            if candidate and len(candidate) <= 120:
+                return candidate
+    return None
+
+
 def git_dates(path):
     rel = path.as_posix()
     result = subprocess.run(
@@ -85,9 +147,11 @@ def main():
         raise SystemExit("repo/index-v2.json is missing.")
     aapt = aapt_path()
     dates_by_package = {}
+    apk_by_package = {}
     for apk in sorted(REPO.glob("*.apk")):
         try:
             package = package_id(apk, aapt)
+            apk_by_package.setdefault(package, apk)
             source = INCOMING / apk.name
             added, updated = git_dates(source if source.is_file() else apk)
         except Exception as exc:
@@ -105,6 +169,19 @@ def main():
         if package in DESCRIPTIONS:
             metadata["description"] = DESCRIPTIONS[package]
             changed += 1
+        # Google Play is authoritative for the displayed developer name.
+        # Fall back only to an explicit author/developer value in the APK.
+        author = google_play_author(package)
+        if not author and package in apk_by_package:
+            author = apk_embedded_author(apk_by_package[package], aapt)
+            if author:
+                print(f"INFO: APK-declared author used for {package}: {author}")
+        if author:
+            metadata["authorName"] = author
+            changed += 1
+        elif not metadata.get("authorName") or metadata.get("authorName") == "Unknown":
+            metadata.pop("authorName", None)
+            print(f"INFO: no verified author for {package}; omitted authorName.")
         if package in dates_by_package:
             added, updated = dates_by_package[package]
             # F-Droid index-v2 timestamps are Unix milliseconds.
