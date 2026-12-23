@@ -851,6 +851,12 @@ jobs:
                   "com.spocky.projengmenu": (
                       "https://img.utdstc.com/icon/93d/817/93d817e280a704c2d665bb4d704d73fcfbc4657ade6bec6d54913b643d601493:600"
                   ),
+                  # Verified artwork for the exact InstallerX Revived package ID.
+                  # Google Play has no public listing for this package; keep this
+                  # source strictly after the live package-ID Play Store lookup.
+                  "com.rosan.installer.x.revived": (
+                      "https://cdn.apkba.com/media/com.rosan.installer.x.revived/installerx-revived-com-rosan-installer-x-revived-26-09-app-iconmediaid-d84dfa3962cf.webp"
+                  ),
               }
               alternative_url = alternative_icons.get(package_name)
               if alternative_url:
