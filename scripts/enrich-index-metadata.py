@@ -50,6 +50,14 @@ SUMMARIES = {
         "it-IT": "Sport in streaming.",
         "en-US": "Media app for video playback.",
     },
+    "com.teamsmart.videomanager.tv": {
+        "it-IT": "Client YouTube per Android TV.",
+        "en-US": "YouTube client for Android TV.",
+    },
+    "com.s0und.s0undtv": {
+        "it-IT": "Client Twitch per Android TV.",
+        "en-US": "Twitch client for Android TV.",
+    },
 }
 
 # Full app descriptions are published as localized F-Droid metadata.
@@ -89,6 +97,14 @@ DESCRIPTIONS = {
     "com.newapp.live": {
         "it-IT": "TFlix è un'app multimediale per accedere ai contenuti video disponibili tramite il servizio.",
         "en-US": "TFlix is a media app for accessing video content provided through its service.",
+    },
+    "com.teamsmart.videomanager.tv": {
+        "it-IT": "SmartTube è un client multimediale open source per Android TV e TV box, con interfaccia ottimizzata per il telecomando, riproduzione fino a 8K, HDR e 60 fps, controllo della velocità, chat live e integrazione SponsorBlock. Non richiede Google Play Services.",
+        "en-US": "SmartTube is an open-source media client for Android TV and TV boxes, with a remote-friendly interface, playback up to 8K, HDR and 60 fps, speed controls, live chat and SponsorBlock integration. Google Play Services are not required.",
+    },
+    "com.s0und.s0undtv": {
+        "it-IT": "S0undTV è un client alternativo per guardare le dirette Twitch su Android TV, con chat ed emote BTTV, FFZ e 7TV, ricerca e riproduzione VOD, picture-in-picture, anteprima delle dirette, gestione dei canali seguiti e personalizzazione della chat.",
+        "en-US": "S0undTV is an alternative Twitch client for Android TV, with chat and BTTV, FFZ and 7TV emotes, VOD search and playback, picture-in-picture, live previews, followed-channel management and chat customization.",
     },
 }
 
