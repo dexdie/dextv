@@ -47,7 +47,7 @@ SUMMARIES = {
         "en-US": "Manage the default launcher on Android TV.",
     },
     "com.newapp.live": {
-        "it-IT": "App multimediale per la riproduzione di video.",
+        "it-IT": "Sport in streaming.",
         "en-US": "Media app for video playback.",
     },
 }
