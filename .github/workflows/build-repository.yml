@@ -26,14 +26,19 @@ concurrency:
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
+    # Release events run on a tag ref (for example refs/tags/apk), which
+    # cannot pass the github-pages environment's main-only deployment rule.
+    # Use a separate Pages environment for release-triggered builds, while
+    # always checking out the repository's main branch for the actual build.
     environment:
-      name: github-pages
+      name: ${{ github.event_name == 'release' && 'github-pages-release' || 'github-pages' }}
       url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
       - name: Scarica il repository
         uses: actions/checkout@v4
         with:
+          ref: main
           fetch-depth: 0
 
       - name: Scarica gli APK da GitHub Releases
