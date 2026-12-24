@@ -1058,24 +1058,17 @@ jobs:
               return None
 
           def apk_icon_source(package_name):
-              # Always try the exact Android package ID on Google Play first.
-              # If live Play lookup fails, use verified alternative artwork
-              # and finally the APK's own launcher icon.
-              if package_name not in play_icon_cache:
-                  play_icon_cache[package_name] = lookup_play_store_icon(package_name)
-              if play_icon_cache[package_name]:
-                  return play_icon_cache[package_name]
+              # Projectivy must use artwork extracted from its own APK.
+              # Do not let Google Play or a third-party mirror replace its launcher icon.
+              if package_name != "com.spocky.projengmenu":
+                  if package_name not in play_icon_cache:
+                      play_icon_cache[package_name] = lookup_play_store_icon(package_name)
+                  if play_icon_cache[package_name]:
+                      return play_icon_cache[package_name]
 
-              # Use the last verified Play image only after trying the live
-              # package-ID lookup. Cache files are package-scoped and validated
-              # before use, so one app can never inherit another app's artwork.
-              # Last-resort verified mirror for artwork matching the app's Play Store listing, when Play itself blocks the runner
-              # blocks automated requests and whose APK declares a vector-only icon.
-              # This is consulted only after the package-ID Play Store lookup.
+              # Verified alternative artwork is intentionally disabled for Projectivy:
+              # its icon must come from the APK, never from a package-specific URL.
               alternative_icons = {
-                  "com.spocky.projengmenu": (
-                      "https://img.utdstc.com/icon/93d/817/93d817e280a704c2d665bb4d704d73fcfbc4657ade6bec6d54913b643d601493:600"
-                  ),
                   # Verified artwork for the exact InstallerX Revived package ID.
                   # Google Play has no public listing for this package; keep this
                   # source strictly after the live package-ID Play Store lookup.
