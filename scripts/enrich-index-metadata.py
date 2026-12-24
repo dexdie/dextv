@@ -14,6 +14,18 @@ INDEX = REPO / "index-v2.json"
 
 # Short card summaries shown by clients such as Flicky (localized F-Droid summary).
 SUMMARIES = {
+    "app.flicky": {
+        "it-IT": "Client Android per esplorare e installare app dal repository DexTV.",
+        "en-US": "Android client for browsing and installing apps from the DexTV repository.",
+    },
+    "com.lagradost.cloudstream3": {
+        "it-IT": "App multimediale per cercare e riprodurre film e serie TV da sorgenti configurabili.",
+        "en-US": "Media app for discovering and streaming movies and TV shows from configurable sources.",
+    },
+    "com.lagradost.cloudstream3.prerelease": {
+        "it-IT": "Versione beta di CloudStream per cercare e riprodurre film e serie TV da sorgenti configurabili.",
+        "en-US": "Beta version of CloudStream for discovering and streaming movies and TV shows from configurable sources.",
+    },
     "com.cricfytv.sports": {
         "it-IT": "Sport e cricket in streaming.",
         "en-US": "Sports and cricket streaming.",
@@ -62,6 +74,18 @@ SUMMARIES = {
 
 # Full app descriptions are published as localized F-Droid metadata.
 DESCRIPTIONS = {
+    "app.flicky": {
+        "it-IT": "Flicky è un client Android per repository compatibili con F-Droid. Consente di consultare il catalogo delle applicazioni, visualizzare le informazioni e le versioni disponibili, installare le app e ricevere gli aggiornamenti dai repository configurati, incluso DexTV.",
+        "en-US": "Flicky is an Android client for F-Droid-compatible repositories. It lets you browse app catalogs, view app details and available versions, install apps, and receive updates from configured repositories, including DexTV.",
+    },
+    "com.lagradost.cloudstream3": {
+        "it-IT": "CloudStream è un'app multimediale open source che permette di cercare e riprodurre film e serie TV tramite estensioni o sorgenti configurabili. Include ricerca dei contenuti, lettore video integrato e gestione dei preferiti.",
+        "en-US": "CloudStream is an open-source media app for discovering and streaming movies and TV shows through configurable extensions or sources. It includes content search, a built-in video player and favorites management.",
+    },
+    "com.lagradost.cloudstream3.prerelease": {
+        "it-IT": "CloudStream Beta è la versione di anteprima di CloudStream. Permette di provare in anticipo le novità dell'app per cercare e riprodurre film e serie TV tramite estensioni o sorgenti configurabili.",
+        "en-US": "CloudStream Beta is the preview version of CloudStream. It provides early access to features for discovering and streaming movies and TV shows through configurable extensions or sources.",
+    },
     "com.cricfytv.sports": {
         "it-IT": "CRICFy TV è un'app dedicata ai contenuti sportivi e al cricket.",
         "en-US": "CRICFy TV is an app dedicated to sports content, with a focus on cricket.",
