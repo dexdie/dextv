@@ -473,7 +473,7 @@ jobs:
           import zipfile
           import glob
           import subprocess
-          from PIL import Image, ImageChops
+          from PIL import Image
 
           # Allow exactly 4096x4096 pixels; keep Pillow's decompression-bomb
           # protection enabled for anything larger.
@@ -1532,12 +1532,10 @@ jobs:
                           )
                   direct_source = play_source or apk_source
 
-                  # Normalize every app/source consistently. Transparent artwork is
-                  # bounded by alpha; fully opaque artwork may contain a smaller logo
-                  # on a flat background, so detect that logo generically by contrast.
-                  # The contrast crop is accepted only for a uniform-corner background
-                  # and a clearly internal foreground bbox; complex artwork falls back
-                  # to the full opaque image. No package-specific rules are used.
+                  # Apply exactly the same normalization to every app and every source
+                  # (Google Play or APK): trim transparent padding, then fit the visible
+                  # image into a 400x400 area on a transparent 512x512 canvas.
+                  # Never special-case package IDs or infer/crop opaque backgrounds.
                   if path not in updated_files:
                       try:
                           if direct_source:
@@ -1554,72 +1552,15 @@ jobs:
 
                           original_size = image.size
                           alpha_bbox = image.getchannel("A").getbbox()
-                          alpha_extrema = image.getchannel("A").getextrema()
-                          crop_bbox = alpha_bbox
-                          crop_mode = "alpha"
                           if alpha_bbox:
                               image = image.crop(alpha_bbox)
-
-                          # For fully opaque icons only, recognize a simple flat
-                          # background from the four corners and measure the artwork
-                          # against it. Preserve the background by cropping the whole
-                          # image around the detected artwork, not by masking pixels.
-                          if alpha_extrema == (255, 255):
-                              rgb = image.convert("RGB")
-                              w, h = rgb.size
-                              corners = [
-                                  rgb.getpixel((0, 0)),
-                                  rgb.getpixel((w - 1, 0)),
-                                  rgb.getpixel((0, h - 1)),
-                                  rgb.getpixel((w - 1, h - 1)),
-                              ]
-                              corner_spread = max(
-                                  max(channel_values) - min(channel_values)
-                                  for channel_values in zip(*corners)
-                              )
-                              if corner_spread <= 24:
-                                  background = tuple(
-                                      round(sum(values) / len(values))
-                                      for values in zip(*corners)
-                                  )
-                                  background_image = Image.new("RGB", rgb.size, background)
-                                  difference = ImageChops.difference(rgb, background_image).convert("L")
-                                  contrast_bbox = difference.point(
-                                      lambda value: 255 if value > 20 else 0
-                                  ).getbbox()
-                                  if contrast_bbox:
-                                      left, top, right, bottom = contrast_bbox
-                                      bbox_area = (right - left) * (bottom - top)
-                                      image_area = w * h
-                                      margin = min(left, top, w - right, h - bottom)
-                                      # Require a meaningful internal logo and avoid
-                                      # mistaking gradients/full-bleed artwork for padding.
-                                      if (
-                                          bbox_area >= 32 * 32
-                                          and bbox_area < image_area * 0.92
-                                          and margin >= max(2, round(min(w, h) * 0.005))
-                                      ):
-                                          pad = max(2, round(max(w, h) * 0.035))
-                                          crop_bbox = (
-                                              max(0, left - pad),
-                                              max(0, top - pad),
-                                              min(w, right + pad),
-                                              min(h, bottom + pad),
-                                          )
-                                          image = image.crop(crop_bbox)
-                                          crop_mode = "contrast"
-                                          print(
-                                              f"ICON-DIAG {package_name}: opaque contrast bbox="
-                                              f"{contrast_bbox} padded_crop={crop_bbox} "
-                                              f"corner_spread={corner_spread}"
-                                          )
-
                           if image.width < 32 or image.height < 32:
                               raise ValueError(
-                                  f"icon artwork is implausibly small after trim: "
+                                  f"icon artwork is implausibly small after alpha trim: "
                                   f"{image.size}; original={original_size}, alpha_bbox={alpha_bbox}"
                               )
 
+                          # Identical scale limit for all apps, regardless of origin.
                           scale = min(400 / image.width, 400 / image.height)
                           image = image.resize(
                               (
@@ -1638,8 +1579,7 @@ jobs:
                               f"ICON-DIAG {package_name}: source="
                               f"{'GooglePlay' if play_source else ('APK' if apk_source else 'F-Droid')} "
                               f"original={original_size} alpha_bbox={alpha_bbox} "
-                              f"mode={crop_mode} crop_bbox={crop_bbox} "
-                              f"normalized={image.size} canvas=512x512 "
+                              f"trimmed={image.size} canvas=512x512 "
                               f"footprint={max(image.size)} scale={scale:.4f}"
                           )
                           canvas.save(path, format="PNG", optimize=True)
@@ -1653,7 +1593,7 @@ jobs:
                           )
                           print(
                               f"OK {package_name}: used {source_label} "
-                              f"({image.width}x{image.height} after {crop_mode} normalization) "
+                              f"({image.width}x{image.height} after transparent-padding crop) "
                               f"-> indexed 512x512 ({len(data)} bytes)"
                           )
                           processed += 1
