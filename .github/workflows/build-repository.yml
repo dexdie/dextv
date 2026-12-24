@@ -148,6 +148,96 @@ jobs:
           test -s "$target"
           echo "SmartTube imported into incoming/: $target ($(wc -c < "$target") bytes)"
 
+      - name: Scarica S0undTV Stable e Beta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p incoming
+          tmp="$RUNNER_TEMP/s0undtv"
+          mkdir -p "$tmp"
+
+          # Stable: select the newest official standalone stable APK.
+          stable_release="$(gh api 'repos/S0und/S0undTV/releases?per_page=100' | jq -cer '
+            [ .[]
+              | select(.draft == false and .prerelease == false)
+              | . as $release
+              | .assets[]
+              | select(.name | test("^S0undTV_v[0-9.]+_[0-9]+_standalone\\.apk$"))
+              | {
+                  tag: $release.tag_name,
+                  published_at: .created_at,
+                  name: .name,
+                  url: .browser_download_url,
+                  digest: (.digest // "")
+                }
+            ]
+            | sort_by(.published_at)
+            | last
+          ')"
+
+          # Beta: the upstream keeps all beta APKs under the dedicated "beta" release.
+          beta_release="$(gh api 'repos/S0und/S0undTV/releases/tags/beta' | jq -cer '
+            [ .assets[]
+              | select(.name | test("^beta_[0-9]+\\.apk$"))
+              | . as $asset
+              | {
+                  name: .name,
+                  code: (.name | capture("^beta_(?<code>[0-9]+)\\.apk$").code),
+                  created_at: .created_at,
+                  url: .browser_download_url,
+                  digest: (.digest // "")
+                }
+            ]
+            | sort_by(.code | tonumber)
+            | last
+          ')"
+
+          import_apk() {
+            local channel="$1" release="$2"
+            local asset url digest stamp target actual expected
+            asset="$(jq -r '.name' <<< "$release")"
+            url="$(jq -r '.url' <<< "$release")"
+            digest="$(jq -r '.digest' <<< "$release")"
+            stamp="$(jq -r '.published_at // .created_at' <<< "$release")"
+            if [ "$channel" = "beta" ]; then
+              stamp="$(jq -r '.created_at' <<< "$release")"
+              target="incoming/S0undTV_beta_$(jq -r '.code' <<< "$release").apk"
+            else
+              target="incoming/S0undTV_stable_$(basename "$asset" | sed -E 's/.*_([0-9]+)_standalone.*/\\1/').apk"
+            fi
+
+            curl --fail --silent --show-error --location "$url" -o "$tmp/$asset"
+            test -s "$tmp/$asset"
+            if [[ "$digest" == sha256:* ]]; then
+              expected="${digest#sha256:}"
+              actual="$(sha256sum "$tmp/$asset" | cut -d ' ' -f 1)"
+              if [ "$actual" != "$expected" ]; then
+                echo "::error::S0undTV $channel SHA-256 mismatch (expected $expected, got $actual)"
+                exit 1
+              fi
+              echo "Verified S0undTV $channel SHA-256: $actual"
+            fi
+
+            actual="$(sha256sum "$tmp/$asset" | cut -d ' ' -f 1)"
+            for existing in incoming/*.apk; do
+              [ -f "$existing" ] || continue
+              if [ "$(sha256sum "$existing" | cut -d ' ' -f 1)" = "$actual" ]; then
+                echo "S0undTV $channel already present: $existing"
+                rm -f "$tmp/$asset"
+                return 0
+              fi
+            done
+
+            cp "$tmp/$asset" "$target"
+            touch -d "$stamp" "$target"
+            echo "Imported S0undTV $channel: $target ($(wc -c < "$target") bytes)"
+            rm -f "$tmp/$asset"
+          }
+
+          import_apk stable "$stable_release"
+          import_apk beta "$beta_release"
+
       - name: Prepara Java per F-Droid
         uses: actions/setup-java@v4
         with:
