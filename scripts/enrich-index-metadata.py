@@ -19,12 +19,12 @@ SUMMARIES = {
         "en-US": "Android client for browsing and installing apps from the DexTV repository.",
     },
     "com.lagradost.cloudstream3": {
-        "it-IT": "App multimediale per cercare e riprodurre film e serie TV da sorgenti configurabili.",
-        "en-US": "Media app for discovering and streaming movies and TV shows from configurable sources.",
+        "it-IT": "Cerca e guarda film e serie TV tramite estensioni e sorgenti configurabili.",
+        "en-US": "Find and watch movies and TV shows through configurable extensions and sources.",
     },
     "com.lagradost.cloudstream3.prerelease": {
-        "it-IT": "Versione beta di CloudStream per cercare e riprodurre film e serie TV da sorgenti configurabili.",
-        "en-US": "Beta version of CloudStream for discovering and streaming movies and TV shows from configurable sources.",
+        "it-IT": "Versione beta per cercare e guardare film e serie TV tramite estensioni e sorgenti configurabili.",
+        "en-US": "Beta version for finding and watching movies and TV shows through configurable extensions and sources.",
     },
     "com.cricfytv.sports": {
         "it-IT": "Sport e cricket in streaming.",
@@ -186,8 +186,6 @@ def google_play_app_details(package):
         r'<meta\s+name=["\']description["\']\s+content=["\'](.*?)["\']',
         r'<meta\s+content=["\'](.*?)["\']\s+name=["\']description["\']',
     ])
-    # The Play page description is the app's own published description, not a
-    # repository placeholder. Keep it bounded and strip common page suffixes.
     if description:
         description = re.sub(r"\s*[-|]\s*App su Google Play.*$", "", description, flags=re.IGNORECASE)
         description = description[:5000].strip()
@@ -259,9 +257,7 @@ def git_dates(path):
     )
     values = [int(line) for line in result.stdout.splitlines() if line.strip().isdigit()]
     if values:
-        # git log is newest first; oldest is the first repository addition.
         return min(values), max(values)
-    # Release APKs are assigned their release publication time during import.
     stamp = int(path.stat().st_mtime)
     return stamp, stamp
 
@@ -295,9 +291,6 @@ def main():
         if package in DESCRIPTIONS:
             metadata["description"] = DESCRIPTIONS[package]
             changed += 1
-        # Fill missing app-specific metadata from the app's Google Play listing.
-        # Never invent a generic description: if no trustworthy source exists,
-        # leave the field absent and report it in the build log.
         def has_localized_text(value):
             if isinstance(value, str):
                 return bool(value.strip())
@@ -314,8 +307,6 @@ def main():
             changed += 1
 
         if not has_localized_text(metadata.get("summary")) and play_details.get("description"):
-            # Google Play exposes a concise listing description; use it as the
-            # summary too, while the full text remains available as description.
             summary = play_details["description"].split(". ", 1)[0].strip()
             metadata["summary"] = {"it-IT": summary[:200]}
             changed += 1
@@ -332,8 +323,6 @@ def main():
                 missing_fields.append("description")
             print(f"WARNING: {package}: app-specific {' and '.join(missing_fields)} unavailable; left unset.")
 
-        # Google Play is authoritative for the displayed developer name.
-        # Fall back only to an explicit author/developer value in the APK.
         author = google_play_author(package)
         if not author and package in apk_by_package:
             author = apk_embedded_author(apk_by_package[package], aapt)
@@ -347,7 +336,6 @@ def main():
             print(f"INFO: no verified author for {package}; omitted authorName.")
         if package in dates_by_package:
             added, updated = dates_by_package[package]
-            # F-Droid index-v2 timestamps are Unix milliseconds.
             metadata["added"] = added * 1000
             metadata["lastUpdated"] = updated * 1000
             changed += 1
