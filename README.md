@@ -4,7 +4,7 @@ Personal F-Droid-compatible APK repository for Android TV, consumed by Flicky.
 
 ## How it works
 
-1. Upload APK files to `incoming/`.
+1. Upload APK files to `incoming/` or attach them to a published GitHub Release.
 2. GitHub Actions runs `fdroidserver`, creates missing metadata and signs the repository index.
 3. The generated repository is published through GitHub Pages under `/repo/`.
 4. Add this repository URL to Flicky on the Android TV:
@@ -44,9 +44,23 @@ After a successful run, the repository URL is:
 
 `https://dexdie.github.io/dextv/repo`
 
+## Upload large APKs with GitHub Releases
+
+Use Releases for APK files that are too large to upload into the Git repository (for example, files over 25 MB). This works from the GitHub mobile website/app as well:
+
+1. Open [DexTV Releases](https://github.com/dexdie/dextv/releases).
+2. Choose **Create a new release** (or **Draft a new release**).
+3. Enter a new, unique tag, for example `apk-archive-1`, and a title such as `APK archive 1`.
+4. Attach the APK file in the release assets area. The filename must end in `.apk`.
+5. Publish the release.
+
+When the release is published, the DexTV workflow automatically downloads APK assets from published releases, adds them to the build temporarily, and regenerates the F-Droid index. It does not commit those large APKs into the Git repository. The import checks SHA-256 hashes to avoid indexing the same APK twice.
+
+**Important:** only published releases are imported; a draft is not enough. If you add an APK to a release that was already published, start a manual rebuild from **Actions → Build and publish DexTV F-Droid repository → Run workflow** so the new asset is picked up.
+
 ## Updating apps
 
-Upload a newer APK for the same application into `incoming/`. Android can update an existing installation only if the APK has the same application ID and signing certificate, and a higher version code.
+Upload a newer APK for the same application into `incoming/` or attach it to a new GitHub Release. Android can update an existing installation only if the APK has the same application ID and signing certificate, and a higher version code.
 
 ## Visibility
 
