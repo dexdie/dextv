@@ -969,8 +969,8 @@ jobs:
           def icon_file(icon_name):
               return repo / str(icon_name).lstrip("/")
 
-          # Google Play is the primary source; verified mirrors and persistent
-          # package-scoped Play cache are final fallbacks before APK artwork.
+          # Google Play is the primary source; the app's own APK artwork
+          # is the fallback when the official listing or image is unavailable.
           class PlayStoreImageParser(HTMLParser):
               def __init__(self):
                   super().__init__()
@@ -1454,10 +1454,14 @@ jobs:
                   # Create an index entry from the same package-ID-first source chain
                   # instead of silently publishing a missing or stale placeholder.
                   try:
-                      recovered_source = apk_icon_source(package_name)
+                      recovered_source = lookup_play_store_icon(package_name)
+                      if recovered_source:
+                          print(f"DexTV: missing-icon recovery for {package_name} selected {recovered_source[1]}")
+                      else:
+                          recovered_source = apk_icon_source(package_name)
                   except Exception as exc:
                       recovered_source = None
-                      print(f"WARNING {package_name}: icon recovery failed safely: {type(exc).__name__}: {exc}")
+                      print(f"WARNING {package_name}: Play/APK icon recovery failed safely: {type(exc).__name__}: {exc}")
                   if not recovered_source:
                       print(f"INFO {package_name}: no icon available; keeping app in index")
                       skipped += 1
@@ -1507,16 +1511,26 @@ jobs:
                                   break
                       except Exception:
                           continue
-                  # Try official Google Play artwork for every package ID.
-                  # A missing/private Play listing is a normal condition: use the extracted APK icon.
-                  direct_source = None
+                  # Google Play is primary; use the app's own APK artwork when
+                  # its official listing or image is unavailable.
+                  play_source = None
+                  apk_source = None
                   try:
-                      direct_source = apk_icon_source(package_name)
+                      play_source = lookup_play_store_icon(package_name)
                   except Exception as exc:
                       print(
-                          f"WARNING {package_name}: Play Store artwork lookup "
-                          f"failed safely: {type(exc).__name__}: {exc}"
+                          f"WARNING {package_name}: Google Play lookup failed safely: "
+                          f"{type(exc).__name__}: {exc}"
                       )
+                  if not play_source:
+                      try:
+                          apk_source = apk_icon_source(package_name)
+                      except Exception as exc:
+                          print(
+                              f"WARNING {package_name}: APK icon recovery failed safely: "
+                              f"{type(exc).__name__}: {exc}"
+                          )
+                  direct_source = play_source or apk_source
 
                   # Apply exactly the same normalization to every app and every source
                   # (Google Play or APK): trim transparent padding, then fit the visible
@@ -1563,7 +1577,7 @@ jobs:
                           )
                           print(
                               f"ICON-DIAG {package_name}: source="
-                              f"{'GooglePlay' if direct_source else 'APK'} "
+                              f"{'GooglePlay' if play_source else ('APK' if apk_source else 'F-Droid')} "
                               f"original={original_size} alpha_bbox={alpha_bbox} "
                               f"trimmed={image.size} canvas=512x512 "
                               f"footprint={max(image.size)} scale={scale:.4f}"
