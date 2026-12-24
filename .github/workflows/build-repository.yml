@@ -1102,141 +1102,346 @@ jobs:
                   )
               return None
 
-          def apk_icon_source(package_name):
-              # Projectivy must use artwork extracted from its own APK.
-              # Do not let Google Play or a third-party mirror replace its launcher icon.
-              if package_name != "com.spocky.projengmenu":
-                  if package_name not in play_icon_cache:
-                      play_icon_cache[package_name] = lookup_play_store_icon(package_name)
-                  if play_icon_cache[package_name]:
-                      return play_icon_cache[package_name]
+          # Build a package-ID index of the repository APKs once. APK filenames
+          # are deliberately ignored: package identity comes from the APK manifest.
+          apk_package_cache = None
 
-              # Verified alternative artwork is intentionally disabled for Projectivy:
-              # its icon must come from the APK, never from a package-specific URL.
-              alternative_icons = {
-                  # Verified artwork for the exact InstallerX Revived package ID.
-                  # Google Play has no public listing for this package; keep this
-                  # source strictly after the live package-ID Play Store lookup.
-                  "com.rosan.installer.x.revived": (
-                      "https://cdn.apkba.com/media/com.rosan.installer.x.revived/installerx-revived-com-rosan-installer-x-revived-26-09-app-iconmediaid-d84dfa3962cf.webp"
-                  ),
-                  # CloudStream uses vector-only adaptive launcher layers in its APK.
-                  # Use the original rounded launcher bitmap shipped by its official source.
-                  "com.lagradost.cloudstream3": (
-                      "https://raw.githubusercontent.com/recloudstream/cloudstream/refs/heads/master/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png"
-                  ),
-                  # The official prerelease flavor adds ".prerelease" to the application ID.
-                  "com.lagradost.cloudstream3.prerelease": (
-                      "https://raw.githubusercontent.com/recloudstream/cloudstream/refs/heads/master/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png"
-                  ),
-              }
-              alternative_url = alternative_icons.get(package_name)
-              if alternative_url:
-                  try:
-                      request = urllib.request.Request(
-                          alternative_url, headers={"User-Agent": "Mozilla/5.0"}
-                      )
-                      with urllib.request.urlopen(request, timeout=20) as response:
-                          data = response.read()
-                      with Image.open(io.BytesIO(data)) as check:
-                          width, height = check.size
-                          check.verify()
-                      if width >= 128 and height >= 128 and max(width, height) <= 4096:
-                          print(
-                              f"DexTV: using verified alternative artwork for "
-                              f"{package_name} ({width}x{height})"
-                          )
-                          return data, f"verified alternative icon ({package_name})"
-                  except Exception as exc:
-                      print(f"WARNING {package_name} alternative artwork failed: {exc}")
-
-              # CRICFy: recover its adaptive foreground into memory only.
-              # Never rewrite the APK; the distributed package remains byte-for-byte
-              # unchanged by icon processing. The resulting PNG is used only as index artwork.
-              cricfy_apks = sorted(
-                  path for path in repo.glob("*.apk") if "cricfy" in path.name.lower()
-              )
-              if cricfy_apks:
+          def find_apk_by_package(package_name):
+              global apk_package_cache
+              if apk_package_cache is None:
+                  apk_package_cache = {}
                   try:
                       from androguard.core.apk import APK
-                      for apk_path in cricfy_apks:
+                      for apk_path in sorted(repo.glob("*.apk")):
                           try:
                               parsed_apk = APK(str(apk_path))
-                              if parsed_apk.get_package() != package_name:
-                                  continue
-                              resources = parsed_apk.get_android_resources()
-                              configs = resources.get_resolved_res_configs(0x7F100001)
-                              candidates = []
-                              with zipfile.ZipFile(apk_path, "r") as archive:
-                                  members = set(archive.namelist())
-                                  for config, value in configs:
-                                      if not isinstance(value, str) or not value.lower().endswith((".webp", ".png")):
-                                          continue
-                                      if value not in members:
-                                          continue
-                                      try:
-                                          with Image.open(io.BytesIO(archive.read(value))) as candidate:
-                                              candidates.append((candidate.width * candidate.height,
-                                                                 candidate.width, candidate.height,
-                                                                 str(config), value))
-                                      except Exception:
-                                          continue
-                                  if not candidates:
-                                      continue
-                                  _, width, height, config, source = max(candidates)
-                                  foreground = Image.open(io.BytesIO(archive.read(source))).convert("RGBA")
-                              alpha_bbox = foreground.getchannel("A").getbbox()
-                              if alpha_bbox:
-                                  foreground = foreground.crop(alpha_bbox)
-                              canvas = Image.new("RGBA", (width, height), (255, 255, 255, 255))
-                              foreground.thumbnail((int(width * 0.94), int(height * 0.94)),
-                                                   Image.Resampling.LANCZOS)
-                              canvas.alpha_composite(
-                                  foreground,
-                                  ((width - foreground.width) // 2, (height - foreground.height) // 2),
-                              )
-                              output = io.BytesIO()
-                              canvas.convert("RGB").save(output, format="PNG", optimize=True)
-                              print(
-                                  f"DexTV: CRICFy adaptive artwork extracted in memory from "
-                                  f"{apk_path.name}:{source}; APK left untouched"
-                              )
-                              return output.getvalue(), f"{apk_path.name}:{source} (in-memory adaptive recovery)"
+                              actual_package = parsed_apk.get_package()
+                              if actual_package:
+                                  apk_package_cache.setdefault(
+                                      actual_package, (apk_path, parsed_apk)
+                                  )
                           except Exception as exc:
-                              print(f"WARNING CRICFy adaptive artwork extraction failed for {apk_path.name}: {exc}")
-                  except Exception as exc:
-                      print(f"WARNING CRICFy adaptive artwork recovery unavailable: {exc}")
-
-              # TFLIX's best launcher artwork is a 512px PNG stored under
-              # an obfuscated resource name. F-Droid's generic icon extraction
-              # can leave only a small thumbnail in /icons/, so read the APK
-              # source directly, just as we do for the other curated icons.
-              if package_name == "com.newapp.live":
-                  apk_paths = sorted(
-                      path for path in repo.glob("*.apk")
-                      if "tflix" in path.name.lower()
-                  )
-                  for apk_path in apk_paths:
-                      with zipfile.ZipFile(apk_path) as archive:
-                          names = set(archive.namelist())
-                          chosen = next(
-                              (name for name in ("res/9T.png", "res/HN.png") if name in names),
-                              None,
-                          )
-                          if chosen:
-                              with Image.open(io.BytesIO(archive.read(chosen))) as check:
-                                  check.verify()
                               print(
-                                  f"DexTV: selected full-resolution TFLIX artwork "
-                                  f"{apk_path.name}:{chosen}"
+                                  f"WARNING: cannot read APK metadata for "
+                                  f"{apk_path.name}: {type(exc).__name__}: {exc}"
                               )
-                              return archive.read(chosen), f"{apk_path.name}:{chosen}"
-                  print("WARNING TFLIX: matching APK or original 512px launcher artwork not found; keeping extracted icon")
+                  except Exception as exc:
+                      print(
+                          f"WARNING: APK package index unavailable: "
+                          f"{type(exc).__name__}: {exc}"
+                      )
+              return apk_package_cache.get(package_name)
 
-              # For apps without an official Play artwork override, use the
-              # highest-resolution icon already extracted by F-Droid from the APK.
-              # Launcher XML resolution and bitmap fallbacks are handled once,
-              # generically, in the scan_apk hook above.
+          def apk_icon_source(package_name):
+              # APK is the only artwork source: resolve the package from its manifest,
+              # then extract its declared launcher icon generically.
+              # Generic adaptive-icon fallback for every package:
+              # locate the APK by its manifest package ID, then resolve the
+              # android:icon resource ID dynamically. Never rely on filenames
+              # or hardcoded resource IDs, and never modify the APK archive.
+              apk_match = find_apk_by_package(package_name)
+              if apk_match:
+                  apk_path, parsed_apk = apk_match
+                  try:
+                      aapt_candidates = sorted(
+                          glob.glob("/usr/local/lib/android/sdk/build-tools/*/aapt")
+                      )
+                      aapt = aapt_candidates[-1] if aapt_candidates else None
+                      if not aapt:
+                          raise RuntimeError("Android aapt executable not found")
+
+                      manifest_tree = subprocess.run(
+                          [aapt, "dump", "xmltree", str(apk_path), "AndroidManifest.xml"],
+                          check=True, capture_output=True, text=True,
+                      ).stdout
+                      manifest_icon_ids = set()
+                      for line in manifest_tree.splitlines():
+                          if not re.search(r"\bandroid:icon(?:\([^)]*\))?\s*=", line):
+                              continue
+                          match = re.search(
+                              r"\bandroid:icon(?:\([^)]*\))?\s*=\s*@?(0x[0-9a-fA-F]{8})",
+                              line,
+                          )
+                          if match:
+                              manifest_icon_ids.add(int(match.group(1), 16))
+
+                      if not manifest_icon_ids:
+                          raise RuntimeError("manifest does not declare a resolvable android:icon resource ID")
+
+                      resources = parsed_apk.get_android_resources()
+
+                      def resolved_resource_paths(resource_id):
+                          """Return APK paths for every configuration of a resource ID."""
+                          found = []
+                          if not isinstance(resource_id, int):
+                              return found
+                          try:
+                              for _config, value in resources.get_resolved_res_configs(resource_id):
+                                  if isinstance(value, str) and value in members:
+                                      found.append(value)
+                          except Exception as exc:
+                              print(
+                                  f"WARNING {package_name}: resource {resource_id:#010x} "
+                                  f"could not be resolved: {exc}"
+                              )
+                          return found
+
+                      def best_raster(paths):
+                          raster_candidates = []
+                          for resource_path in paths:
+                              if not resource_path.lower().endswith((".png", ".webp")):
+                                  continue
+                              try:
+                                  with Image.open(io.BytesIO(archive.read(resource_path))) as candidate:
+                                      if candidate.width >= 32 and candidate.height >= 32:
+                                          raster_candidates.append((
+                                              candidate.width * candidate.height,
+                                              candidate.width,
+                                              candidate.height,
+                                              resource_path,
+                                          ))
+                              except Exception:
+                                  continue
+                          return max(raster_candidates)[-1] if raster_candidates else None
+
+                      def xml_resource_ids(xml_path):
+                          """Read drawable/src references from compiled Android XML."""
+                          try:
+                              tree = subprocess.run(
+                                  [aapt, "dump", "xmltree", str(apk_path), xml_path],
+                                  check=True, capture_output=True, text=True,
+                              ).stdout
+                          except Exception as exc:
+                              print(f"WARNING {package_name}: cannot inspect {xml_path}: {exc}")
+                              return [], False
+                          ids = []
+                          is_adaptive = bool(re.search(r"^\s*E:\s+adaptive-icon\b", tree, re.M))
+                          for xml_line in tree.splitlines():
+                              if re.search(r"\bandroid:(?:drawable|src)\b", xml_line):
+                                  ids.extend(
+                                      int(value, 16)
+                                      for value in re.findall(r"0x[0-9a-fA-F]{8}", xml_line)
+                                  )
+                          return list(dict.fromkeys(ids)), is_adaptive
+
+                      def resolve_raster_resource(resource_id, visited=None):
+                          """Resolve a drawable resource recursively to its best raster asset."""
+                          visited = set() if visited is None else visited
+                          if resource_id in visited:
+                              return None
+                          visited.add(resource_id)
+                          paths = resolved_resource_paths(resource_id)
+                          raster = best_raster(paths)
+                          if raster:
+                              return raster
+                          for xml_path in paths:
+                              if not xml_path.lower().endswith(".xml"):
+                                  continue
+                              child_ids, _ = xml_resource_ids(xml_path)
+                              for child_id in child_ids:
+                                  raster = resolve_raster_resource(child_id, visited)
+                                  if raster:
+                                      return raster
+                          return None
+
+                      def adaptive_layer_ids(xml_path):
+                          """Map adaptive-icon background/foreground elements to resource IDs."""
+                          try:
+                              tree = subprocess.run(
+                                  [aapt, "dump", "xmltree", str(apk_path), xml_path],
+                                  check=True, capture_output=True, text=True,
+                              ).stdout
+                          except Exception as exc:
+                              print(f"WARNING {package_name}: adaptive XML {xml_path} unreadable: {exc}")
+                              return {}
+                          if not re.search(r"^\s*E:\s+adaptive-icon\b", tree, re.M):
+                              return {}
+                          layers = {}
+                          current_layer = None
+                          for xml_line in tree.splitlines():
+                              element = re.search(r"^\s*E:\s+(background|foreground)\b", xml_line)
+                              if element:
+                                  current_layer = element.group(1)
+                                  continue
+                              if re.search(r"^\s*E:\s+", xml_line):
+                                  current_layer = None
+                                  continue
+                              if current_layer and re.search(r"\bandroid:(?:drawable|src)\b", xml_line):
+                                  ids = re.findall(r"0x[0-9a-fA-F]{8}", xml_line)
+                                  if ids:
+                                      layers[current_layer] = int(ids[-1], 16)
+                          return layers
+
+                      def open_layer(resource_id):
+                          resource_paths = resolved_resource_paths(resource_id)
+                          raster = best_raster(resource_paths)
+                          if not raster:
+                              for xml_path in resource_paths:
+                                  if xml_path.lower().endswith(".xml"):
+                                      child_ids, _ = xml_resource_ids(xml_path)
+                                      for child_id in child_ids:
+                                          raster = resolve_raster_resource(child_id)
+                                          if raster:
+                                              break
+                                  if raster:
+                                      break
+                          if not raster:
+                              return None, None
+                          return Image.open(io.BytesIO(archive.read(raster))).convert("RGBA"), raster
+
+                      candidates = []
+                      foreground = None
+                      source = None
+                      adaptive_composite = False
+                      with zipfile.ZipFile(apk_path, "r") as archive:
+                          members = set(archive.namelist())
+
+                          # AAPT's application-icon entries are resolved directly
+                          # from the package manifest and resource table. Prefer
+                          # this declared launcher bitmap over recursively guessing
+                          # images referenced by adaptive/vector XML layers.
+                          try:
+                              badging = subprocess.run(
+                                  [aapt, "dump", "badging", str(apk_path)],
+                                  check=True, capture_output=True, text=True,
+                              ).stdout
+                              declared_rasters = []
+                              for badging_line in badging.splitlines():
+                                  match = re.match(
+                                      r"application-icon-(\d+):'([^']+)'",
+                                      badging_line.strip(),
+                                  )
+                                  if not match:
+                                      continue
+                                  density = int(match.group(1))
+                                  resource_path = match.group(2)
+                                  if resource_path not in members or not resource_path.lower().endswith((".png", ".webp")):
+                                      continue
+                                  try:
+                                      with Image.open(io.BytesIO(archive.read(resource_path))) as candidate:
+                                          width, height = candidate.size
+                                          candidate.verify()
+                                      if (
+                                          width >= 32 and height >= 32
+                                          and width <= 4096 and height <= 4096
+                                      ):
+                                          declared_rasters.append((
+                                              width * height, density, resource_path
+                                          ))
+                                  except Exception:
+                                      continue
+                              if declared_rasters:
+                                  _area, _density, declared_icon = max(declared_rasters)
+                                  icon_bytes = archive.read(declared_icon)
+                                  print(
+                                      f"DexTV: AAPT declared application-icon takes priority "
+                                      f"for {package_name}: {apk_path.name}:{declared_icon}"
+                                  )
+                                  return (
+                                      icon_bytes,
+                                      f"{apk_path.name}:{declared_icon} (AAPT declared application-icon)",
+                                  )
+                          except Exception as exc:
+                              print(
+                                  f"WARNING {package_name}: AAPT application-icon lookup "
+                                  f"failed safely: {type(exc).__name__}: {exc}"
+                              )
+
+                          for resource_id in manifest_icon_ids:
+                              for xml_path in resolved_resource_paths(resource_id):
+                                  if not xml_path.lower().endswith(".xml"):
+                                      continue
+                                  layer_ids = adaptive_layer_ids(xml_path)
+                                  if not layer_ids:
+                                      continue
+                                  background, background_path = open_layer(layer_ids.get("background"))
+                                  foreground_layer, foreground_path = open_layer(layer_ids.get("foreground"))
+                                  if background is None or foreground_layer is None:
+                                      print(
+                                          f"WARNING {package_name}: adaptive XML {xml_path} "
+                                          f"has unresolved layers (background={background_path}, "
+                                          f"foreground={foreground_path})"
+                                      )
+                                      continue
+                                  # Adaptive layers share a square viewport. Preserve the
+                                  # foreground's aspect ratio and alpha; do not crop or flatten it.
+                                  canvas_size = max(
+                                      512,
+                                      background.width, background.height,
+                                      foreground_layer.width, foreground_layer.height,
+                                  )
+                                  canvas = Image.new("RGBA", (canvas_size, canvas_size), (0, 0, 0, 0))
+                                  background = ImageOps.fit(
+                                      background, (canvas_size, canvas_size),
+                                      method=Image.Resampling.LANCZOS,
+                                  )
+                                  foreground_fit = Image.new(
+                                      "RGBA", (canvas_size, canvas_size), (0, 0, 0, 0)
+                                  )
+                                  foreground_layer.thumbnail(
+                                      (canvas_size, canvas_size), Image.Resampling.LANCZOS
+                                  )
+                                  foreground_fit.alpha_composite(
+                                      foreground_layer,
+                                      (
+                                          (canvas_size - foreground_layer.width) // 2,
+                                          (canvas_size - foreground_layer.height) // 2,
+                                      ),
+                                  )
+                                  canvas.alpha_composite(background)
+                                  canvas.alpha_composite(foreground_fit)
+                                  foreground = canvas
+                                  source = (
+                                      f"{xml_path}[background={background_path},"
+                                      f"foreground={foreground_path}]"
+                                  )
+                                  adaptive_composite = True
+                                  print(
+                                      f"DexTV: composed Android adaptive icon for {package_name} "
+                                      f"from {xml_path}; background={background_path}, "
+                                      f"foreground={foreground_path}, canvas={canvas_size}px"
+                                  )
+                                  break
+                              if adaptive_composite:
+                                  break
+
+                          if not adaptive_composite:
+                              for resource_id in manifest_icon_ids:
+                                  raster = resolve_raster_resource(resource_id)
+                                  if raster:
+                                      source = raster
+                                      foreground = Image.open(
+                                          io.BytesIO(archive.read(raster))
+                                      ).convert("RGBA")
+                                      break
+
+                      if foreground is not None:
+                          # Preserve the source artwork's alpha and background.
+                          # Shared normalization below handles sizing; never paint
+                          # a white canvas behind transparent adaptive foregrounds.
+                          output = io.BytesIO()
+                          foreground.save(output, format="PNG", optimize=True)
+                          print(
+                              f"DexTV: adaptive launcher artwork resolved generically "
+                              f"for {package_name} from {apk_path.name}:{source}; "
+                              f"original alpha/background preserved; APK left untouched"
+                          )
+                          return (
+                              output.getvalue(),
+                              f"{apk_path.name}:{source} (generic in-memory adaptive recovery)",
+                          )
+                      print(
+                          f"INFO {package_name}: manifest icon resource did not resolve "
+                          f"to a standalone PNG/WebP; keeping the generic F-Droid extraction"
+                      )
+                  except Exception as exc:
+                      print(
+                          f"WARNING {package_name}: generic adaptive artwork recovery "
+                          f"failed safely: {type(exc).__name__}: {exc}"
+                      )
+
+
+              # Otherwise use the generic high-resolution artwork extracted by F-Droid.
               return None
 
           for package_name, app in sorted(packages.items()):
