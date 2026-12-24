@@ -1115,10 +1115,13 @@ jobs:
               # CRICFy: recover its adaptive foreground into memory only.
               # Never rewrite the APK; the distributed package remains byte-for-byte
               # unchanged by icon processing. The resulting PNG is used only as index artwork.
-              if package_name == "com.newapp.live.cricfy":
+              cricfy_apks = sorted(
+                  path for path in repo.glob("*.apk") if "cricfy" in path.name.lower()
+              )
+              if cricfy_apks:
                   try:
                       from androguard.core.apk import APK
-                      for apk_path in sorted(repo.glob("*.apk")):
+                      for apk_path in cricfy_apks:
                           try:
                               parsed_apk = APK(str(apk_path))
                               if parsed_apk.get_package() != package_name:
