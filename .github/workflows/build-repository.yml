@@ -374,6 +374,91 @@ jobs:
           echo "Imported CloudStream Beta: $target ($(wc -c < "$target") bytes)"
           rm -f "$tmp/$asset"
 
+      - name: Scarica le ultime build Flicky-DexTV v7 e v8
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p incoming
+          tmp="$RUNNER_TEMP/flicky-dextv"
+          mkdir -p "$tmp"
+
+          # Find the newest successful Flicky workflow run that published BOTH
+          # ABI artifacts. Select the newest artifact by creation time for each
+          # name (GitHub may retain artifacts from rerun attempts).
+          selected_run=""
+          selected_v7=""
+          selected_v8=""
+          selected_created=""
+          runs="$(gh api 'repos/dexdie/flicky/actions/runs?status=completed&per_page=100' \
+            --jq '.workflow_runs | map(select(.conclusion == "success")) | sort_by(.created_at) | reverse | .[].id')"
+
+          while IFS= read -r run_id; do
+            [ -n "$run_id" ] || continue
+            artifacts="$(gh api "repos/dexdie/flicky/actions/runs/$run_id/artifacts?per_page=100")"
+            v7_id="$(jq -r '[.artifacts[] | select(.name == "Flicky-DexTV-v7" and .expired == false)] | sort_by(.created_at) | last | .id // empty' <<< "$artifacts")"
+            v8_id="$(jq -r '[.artifacts[] | select(.name == "Flicky-DexTV-v8" and .expired == false)] | sort_by(.created_at) | last | .id // empty' <<< "$artifacts")"
+            if [ -n "$v7_id" ] && [ -n "$v8_id" ]; then
+              selected_run="$run_id"
+              selected_v7="$v7_id"
+              selected_v8="$v8_id"
+              selected_created="$(jq -r --argjson id "$run_id" '.workflow_runs[] | select(.id == $id) | .created_at' \
+                < <(gh api 'repos/dexdie/flicky/actions/runs?status=completed&per_page=100'))"
+              break
+            fi
+          done <<< "$runs"
+
+          if [ -z "$selected_run" ]; then
+            echo "::error::No successful Flicky run with both v7 and v8 APK artifacts was found."
+            exit 1
+          fi
+
+          echo "Selected Flicky workflow run: $selected_run (created $selected_created)"
+          import_artifact() {
+            local abi="$1" artifact_id="$2" target="$3"
+            local zip="$tmp/$abi.zip" extracted="$tmp/$abi"
+            rm -rf "$extracted"
+            mkdir -p "$extracted"
+
+            artifact_url="https://api.github.com/repos/dexdie/flicky/actions/artifacts/$artifact_id/zip"
+            if ! curl --fail --silent --show-error --location \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "$artifact_url" -o "$zip"; then
+              # Public repositories may allow artifact download without a token
+              # scoped to the source repository.
+              curl --fail --silent --show-error --location "$artifact_url" -o "$zip"
+            fi
+            unzip -tq "$zip"
+            unzip -q "$zip" -d "$extracted"
+
+            mapfile -t apks < <(find "$extracted" -type f -iname '*.apk' -print)
+            if [ "${#apks[@]}" -ne 1 ]; then
+              echo "::error::Expected exactly one APK in Flicky $abi artifact $artifact_id; found ${#apks[@]}."
+              find "$extracted" -maxdepth 3 -type f -print
+              exit 1
+            fi
+            unzip -tq "${apks[0]}"
+            source_sha="$(sha256sum "${apks[0]}" | cut -d ' ' -f 1)"
+            if [ -f "$target" ]; then
+              current_sha="$(sha256sum "$target" | cut -d ' ' -f 1)"
+            else
+              current_sha=""
+            fi
+
+            if [ "$source_sha" = "$current_sha" ]; then
+              echo "Unchanged Flicky-DexTV $abi: $target (SHA-256 $source_sha); keeping existing APK."
+            else
+              cp "${apks[0]}" "$target"
+              touch -d "$selected_created" "$target"
+              echo "Updated Flicky-DexTV $abi: $target ($(wc -c < "$target") bytes, SHA-256 $source_sha)"
+            fi
+          }
+
+          import_artifact v7 "$selected_v7" "incoming/Flicky_DexTV_v7.apk"
+          import_artifact v8 "$selected_v8" "incoming/Flicky_DexTV_v8.apk"
+
+
       - name: Prepara Java per F-Droid
         uses: actions/setup-java@v4
         with:
