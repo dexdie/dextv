@@ -125,6 +125,51 @@ def package_id(apk, aapt):
     return match.group(1)
 
 
+def google_play_app_details(package):
+    """Return the app title, short summary and full description from Google Play."""
+    url = "https://play.google.com/store/apps/details?id=" + package + "&hl=it&gl=it"
+    request = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36",
+            "Accept-Language": "it-IT,it;q=0.9,en;q=0.8",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            html = response.read().decode("utf-8", errors="replace")
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        print(f"INFO: Google Play metadata unavailable for {package}: {exc}")
+        return {}
+
+    def extract(patterns):
+        for pattern in patterns:
+            match = re.search(pattern, html, re.IGNORECASE | re.DOTALL)
+            if match:
+                value = re.sub(r"<[^>]+>", " ", match.group(1))
+                value = re.sub(r"\\s+", " ", value)
+                value = value.replace("&amp;", "&").replace("&quot;", '"').replace("&#39;", "'")
+                value = value.replace("\\u003c", "<").replace("\\u003e", ">").strip()
+                if value:
+                    return value
+        return None
+
+    title = extract([
+        r'<meta\\s+property=["\\']og:title["\\']\\s+content=["\\'](.*?)["\\']',
+        r'<meta\\s+content=["\\'](.*?)["\\']\\s+property=["\\']og:title["\\']',
+    ])
+    description = extract([
+        r'<meta\\s+name=["\\']description["\\']\\s+content=["\\'](.*?)["\\']',
+        r'<meta\\s+content=["\\'](.*?)["\\']\\s+name=["\\']description["\\']',
+    ])
+    # The Play page description is the app's own published description, not a
+    # repository placeholder. Keep it bounded and strip common page suffixes.
+    if description:
+        description = re.sub(r"\\s*[-|]\\s*App su Google Play.*$", "", description, flags=re.IGNORECASE)
+        description = description[:5000].strip()
+    return {"name": title, "description": description}
+
+
 def google_play_author(package):
     """Return the developer name published by Google Play, if available."""
     url = "https://play.google.com/store/apps/details?id=" + package + "&hl=en&gl=us"
@@ -142,22 +187,20 @@ def google_play_author(package):
         print(f"INFO: Google Play author unavailable for {package}: {exc}")
         return None
 
-    # Read the visible label of Google's developer-profile link.
     patterns = [
-        r"""<a[^>]+href=["'][^"']*/store/apps/dev\?id=[^"']*["'][^>]*>(.*?)</a>""",
-        r'"author"\s*:\s*\{[^{}]*"name"\s*:\s*"([^"]+)"',
+        r"""<a[^>]+href=["'][^"']*/store/apps/dev\\?id=[^"']*["'][^>]*>(.*?)</a>""",
+        r'"author"\\s*:\\s*\\{[^{}]*"name"\\s*:\\s*"([^"]+)"',
     ]
     for pattern in patterns:
         match = re.search(pattern, html, re.IGNORECASE | re.DOTALL)
         if match:
             value = re.sub(r"<[^>]+>", " ", match.group(1))
-            value = re.sub(r"\s+", " ", value)
+            value = re.sub(r"\\s+", " ", value)
             value = value.replace("&amp;", "&").replace("&#39;", "'").strip()
             if value and len(value) <= 120:
                 return value
     print(f"INFO: Google Play page has no readable developer label for {package}.")
     return None
-
 
 def apk_embedded_author(apk, aapt):
     """Use APK metadata only when it explicitly declares an author/developer."""
@@ -228,8 +271,9 @@ def main():
         if package in DESCRIPTIONS:
             metadata["description"] = DESCRIPTIONS[package]
             changed += 1
-        # Generic metadata fallback for every app, including newly imported APKs.
-        # Keep repository-provided and curated localized text unchanged.
+        # Fill missing app-specific metadata from the app's Google Play listing.
+        # Never invent a generic description: if no trustworthy source exists,
+        # leave the field absent and report it in the build log.
         def has_localized_text(value):
             if isinstance(value, str):
                 return bool(value.strip())
@@ -237,39 +281,32 @@ def main():
                 return any(isinstance(v, str) and v.strip() for v in value.values())
             return False
 
-        def localized_app_name(value):
-            if isinstance(value, str) and value.strip():
-                return value.strip()
-            if isinstance(value, dict):
-                for locale in ("en-US", "it-IT"):
-                    candidate = value.get(locale)
-                    if isinstance(candidate, str) and candidate.strip():
-                        return candidate.strip()
-                for candidate in value.values():
-                    if isinstance(candidate, str) and candidate.strip():
-                        return candidate.strip()
-            return package
+        play_details = {}
+        if not has_localized_text(metadata.get("summary")) or not has_localized_text(metadata.get("description")):
+            play_details = google_play_app_details(package)
 
-        app_name = localized_app_name(metadata.get("name"))
-        if not has_localized_text(metadata.get("summary")):
-            metadata["summary"] = {
-                "it-IT": f"{app_name} è disponibile nel repository DexTV.",
-                "en-US": f"{app_name} is available in the DexTV repository.",
-            }
+        if not has_localized_text(metadata.get("name")) and play_details.get("name"):
+            metadata["name"] = {"it-IT": play_details["name"]}
             changed += 1
-        if not has_localized_text(metadata.get("description")):
-            metadata["description"] = {
-                "it-IT": (
-                    f"{app_name} è un'app Android disponibile tramite DexTV. "
-                    "Puoi consultare le versioni disponibili e installare gli aggiornamenti "
-                    "utilizzando Flicky."
-                ),
-                "en-US": (
-                    f"{app_name} is an Android app available through DexTV. "
-                    "You can browse available versions and install updates using Flicky."
-                ),
-            }
+
+        if not has_localized_text(metadata.get("summary")) and play_details.get("description"):
+            # Google Play exposes a concise listing description; use it as the
+            # summary too, while the full text remains available as description.
+            summary = play_details["description"].split(". ", 1)[0].strip()
+            metadata["summary"] = {"it-IT": summary[:200]}
             changed += 1
+
+        if not has_localized_text(metadata.get("description")) and play_details.get("description"):
+            metadata["description"] = {"it-IT": play_details["description"]}
+            changed += 1
+
+        if not has_localized_text(metadata.get("summary")) or not has_localized_text(metadata.get("description")):
+            missing_fields = []
+            if not has_localized_text(metadata.get("summary")):
+                missing_fields.append("summary")
+            if not has_localized_text(metadata.get("description")):
+                missing_fields.append("description")
+            print(f"WARNING: {package}: app-specific {' and '.join(missing_fields)} unavailable; left unset.")
 
         # Google Play is authoritative for the displayed developer name.
         # Fall back only to an explicit author/developer value in the APK.
