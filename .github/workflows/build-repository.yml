@@ -858,68 +858,6 @@ jobs:
               yaml.safe_dump(config, f, sort_keys=False)
           PY
 
-      - name: Recupera artwork adaptive originale CRICFy
-        run: |
-          set -euo pipefail
-          APK=$(find repo -maxdepth 1 -type f -iname '*CRICFy*.apk' -print -quit)
-          if [ -z "$APK" ]; then
-            echo "INFO: CRICFy APK not present; skipping its optional icon enhancement"
-            exit 0
-          fi
-          python - "$APK" <<'PY' || echo "::warning::CRICFy icon recovery failed; original APK retained"
-          import sys, zipfile, io, os
-          from pathlib import Path
-          from PIL import Image
-          from androguard.core.apk import APK
-          apk_path = Path(sys.argv[1])
-          parsed = APK(str(apk_path))
-          resources = parsed.get_android_resources()
-          configs = resources.get_resolved_res_configs(0x7F100001)
-          candidates = []
-          for config, value in configs:
-              if isinstance(value, str) and value.lower().endswith((".webp", ".png")):
-                  candidates.append((str(config), value))
-          if not candidates:
-              raise SystemExit("No bitmap found for exact ic_launcher_foreground resource")
-          with zipfile.ZipFile(apk_path, "r") as zin:
-              members = set(zin.namelist())
-              available = []
-              for config, path in candidates:
-                  if path not in members:
-                      continue
-                  try:
-                      with Image.open(io.BytesIO(zin.read(path))) as candidate:
-                          available.append((candidate.width * candidate.height, candidate.width,
-                                            candidate.height, str(config), path))
-                  except Exception as exc:
-                      print(f"Skipping unreadable foreground {path}: {exc}")
-              if not available:
-                  raise SystemExit("No readable bitmap found for exact foreground resource")
-              pixels, width, height, config, source = max(available)
-              print("CRICFy foreground variants (pixels, WxH, config, path):")
-              for item in sorted(available, reverse=True):
-                  print(f"  {item[0]}, {item[1]}x{item[2]}, {item[3]}, {item[4]}")
-              foreground = Image.open(io.BytesIO(zin.read(source))).convert("RGBA")
-              alpha_bbox = foreground.getchannel("A").getbbox()
-              if alpha_bbox:
-                  foreground = foreground.crop(alpha_bbox)
-              canvas = Image.new("RGBA", (width, height), (255, 255, 255, 255))
-              foreground.thumbnail((int(width * 0.94), int(height * 0.94)), Image.Resampling.LANCZOS)
-              canvas.alpha_composite(foreground, ((width - foreground.width) // 2,
-                                                   (height - foreground.height) // 2))
-              out = io.BytesIO()
-              canvas.convert("RGB").save(out, format="PNG", optimize=True)
-              png = out.getvalue()
-              tmp = apk_path.with_suffix(".tmp.apk")
-              with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
-                  for item in zin.infolist():
-                      if item.filename != "res/dextv_launcher.png":
-                          zout.writestr(item, zin.read(item.filename))
-                  zout.writestr("res/dextv_launcher.png", png)
-          os.replace(tmp, apk_path)
-          print(f"CRICFy original adaptive foreground recovered: {source} ({width}x{height}) -> res/dextv_launcher.png")
-          PY
-
       - name: Verifica e sistema le firme APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
@@ -1173,6 +1111,60 @@ jobs:
                           return data, f"verified alternative icon ({package_name})"
                   except Exception as exc:
                       print(f"WARNING {package_name} alternative artwork failed: {exc}")
+
+              # CRICFy: recover its adaptive foreground into memory only.
+              # Never rewrite the APK; the distributed package remains byte-for-byte
+              # unchanged by icon processing. The resulting PNG is used only as index artwork.
+              if package_name == "com.newapp.live.cricfy":
+                  try:
+                      from androguard.core.apk import APK
+                      for apk_path in sorted(repo.glob("*.apk")):
+                          try:
+                              parsed_apk = APK(str(apk_path))
+                              if parsed_apk.get_package() != package_name:
+                                  continue
+                              resources = parsed_apk.get_android_resources()
+                              configs = resources.get_resolved_res_configs(0x7F100001)
+                              candidates = []
+                              with zipfile.ZipFile(apk_path, "r") as archive:
+                                  members = set(archive.namelist())
+                                  for config, value in configs:
+                                      if not isinstance(value, str) or not value.lower().endswith((".webp", ".png")):
+                                          continue
+                                      if value not in members:
+                                          continue
+                                      try:
+                                          with Image.open(io.BytesIO(archive.read(value))) as candidate:
+                                              candidates.append((candidate.width * candidate.height,
+                                                                 candidate.width, candidate.height,
+                                                                 str(config), value))
+                                      except Exception:
+                                          continue
+                                  if not candidates:
+                                      continue
+                                  _, width, height, config, source = max(candidates)
+                                  foreground = Image.open(io.BytesIO(archive.read(source))).convert("RGBA")
+                              alpha_bbox = foreground.getchannel("A").getbbox()
+                              if alpha_bbox:
+                                  foreground = foreground.crop(alpha_bbox)
+                              canvas = Image.new("RGBA", (width, height), (255, 255, 255, 255))
+                              foreground.thumbnail((int(width * 0.94), int(height * 0.94)),
+                                                   Image.Resampling.LANCZOS)
+                              canvas.alpha_composite(
+                                  foreground,
+                                  ((width - foreground.width) // 2, (height - foreground.height) // 2),
+                              )
+                              output = io.BytesIO()
+                              canvas.convert("RGB").save(output, format="PNG", optimize=True)
+                              print(
+                                  f"DexTV: CRICFy adaptive artwork extracted in memory from "
+                                  f"{apk_path.name}:{source}; APK left untouched"
+                              )
+                              return output.getvalue(), f"{apk_path.name}:{source} (in-memory adaptive recovery)"
+                          except Exception as exc:
+                              print(f"WARNING CRICFy adaptive artwork extraction failed for {apk_path.name}: {exc}")
+                  except Exception as exc:
+                      print(f"WARNING CRICFy adaptive artwork recovery unavailable: {exc}")
 
               # TFLIX's best launcher artwork is a 512px PNG stored under
               # an obfuscated resource name. F-Droid's generic icon extraction
