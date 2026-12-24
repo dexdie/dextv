@@ -147,25 +147,25 @@ def google_play_app_details(package):
             match = re.search(pattern, html, re.IGNORECASE | re.DOTALL)
             if match:
                 value = re.sub(r"<[^>]+>", " ", match.group(1))
-                value = re.sub(r"\\s+", " ", value)
+                value = re.sub(r"\s+", " ", value)
                 value = value.replace("&amp;", "&").replace("&quot;", '"').replace("&#39;", "'")
-                value = value.replace("\\u003c", "<").replace("\\u003e", ">").strip()
+                value = value.replace("\u003c", "<").replace("\u003e", ">").strip()
                 if value:
                     return value
         return None
 
     title = extract([
-        r'<meta\\s+property=["\\']og:title["\\']\\s+content=["\\'](.*?)["\\']',
-        r'<meta\\s+content=["\\'](.*?)["\\']\\s+property=["\\']og:title["\\']',
+        r'<meta\s+property=["\']og:title["\']\s+content=["\'](.*?)["\']',
+        r'<meta\s+content=["\'](.*?)["\']\s+property=["\']og:title["\']',
     ])
     description = extract([
-        r'<meta\\s+name=["\\']description["\\']\\s+content=["\\'](.*?)["\\']',
-        r'<meta\\s+content=["\\'](.*?)["\\']\\s+name=["\\']description["\\']',
+        r'<meta\s+name=["\']description["\']\s+content=["\'](.*?)["\']',
+        r'<meta\s+content=["\'](.*?)["\']\s+name=["\']description["\']',
     ])
     # The Play page description is the app's own published description, not a
     # repository placeholder. Keep it bounded and strip common page suffixes.
     if description:
-        description = re.sub(r"\\s*[-|]\\s*App su Google Play.*$", "", description, flags=re.IGNORECASE)
+        description = re.sub(r"\s*[-|]\s*App su Google Play.*$", "", description, flags=re.IGNORECASE)
         description = description[:5000].strip()
     return {"name": title, "description": description}
 
@@ -188,14 +188,14 @@ def google_play_author(package):
         return None
 
     patterns = [
-        r"""<a[^>]+href=["'][^"']*/store/apps/dev\\?id=[^"']*["'][^>]*>(.*?)</a>""",
-        r'"author"\\s*:\\s*\\{[^{}]*"name"\\s*:\\s*"([^"]+)"',
+        r"""<a[^>]+href=["'][^"']*/store/apps/dev\?id=[^"']*["'][^>]*>(.*?)</a>""",
+        r'"author"\s*:\s*\{[^{}]*"name"\s*:\s*"([^"]+)"',
     ]
     for pattern in patterns:
         match = re.search(pattern, html, re.IGNORECASE | re.DOTALL)
         if match:
             value = re.sub(r"<[^>]+>", " ", match.group(1))
-            value = re.sub(r"\\s+", " ", value)
+            value = re.sub(r"\s+", " ", value)
             value = value.replace("&amp;", "&").replace("&#39;", "'").strip()
             if value and len(value) <= 120:
                 return value
