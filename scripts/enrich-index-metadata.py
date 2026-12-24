@@ -228,6 +228,49 @@ def main():
         if package in DESCRIPTIONS:
             metadata["description"] = DESCRIPTIONS[package]
             changed += 1
+        # Generic metadata fallback for every app, including newly imported APKs.
+        # Keep repository-provided and curated localized text unchanged.
+        def has_localized_text(value):
+            if isinstance(value, str):
+                return bool(value.strip())
+            if isinstance(value, dict):
+                return any(isinstance(v, str) and v.strip() for v in value.values())
+            return False
+
+        def localized_app_name(value):
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+            if isinstance(value, dict):
+                for locale in ("en-US", "it-IT"):
+                    candidate = value.get(locale)
+                    if isinstance(candidate, str) and candidate.strip():
+                        return candidate.strip()
+                for candidate in value.values():
+                    if isinstance(candidate, str) and candidate.strip():
+                        return candidate.strip()
+            return package
+
+        app_name = localized_app_name(metadata.get("name"))
+        if not has_localized_text(metadata.get("summary")):
+            metadata["summary"] = {
+                "it-IT": f"{app_name} è disponibile nel repository DexTV.",
+                "en-US": f"{app_name} is available in the DexTV repository.",
+            }
+            changed += 1
+        if not has_localized_text(metadata.get("description")):
+            metadata["description"] = {
+                "it-IT": (
+                    f"{app_name} è un'app Android disponibile tramite DexTV. "
+                    "Puoi consultare le versioni disponibili e installare gli aggiornamenti "
+                    "utilizzando Flicky."
+                ),
+                "en-US": (
+                    f"{app_name} is an Android app available through DexTV. "
+                    "You can browse available versions and install updates using Flicky."
+                ),
+            }
+            changed += 1
+
         # Google Play is authoritative for the displayed developer name.
         # Fall back only to an explicit author/developer value in the APK.
         author = google_play_author(package)
