@@ -55,8 +55,8 @@ SUMMARIES = {
         "en-US": "YouTube client for Android TV.",
     },
     "com.s0und.s0undtv": {
-        "it-IT": "Client Twitch per Android TV.",
-        "en-US": "Twitch client for Android TV.",
+        "it-IT": "Client Twitch per Android TV, con versioni Stable e Beta.",
+        "en-US": "Twitch client for Android TV, with Stable and Beta versions.",
     },
 }
 
@@ -103,8 +103,8 @@ DESCRIPTIONS = {
         "en-US": "SmartTube is an open-source media client for Android TV and TV boxes, with a remote-friendly interface, playback up to 8K, HDR and 60 fps, speed controls, live chat and SponsorBlock integration. Google Play Services are not required.",
     },
     "com.s0und.s0undtv": {
-        "it-IT": "S0undTV è un client alternativo per guardare le dirette Twitch su Android TV, con chat ed emote BTTV, FFZ e 7TV, ricerca e riproduzione VOD, picture-in-picture, anteprima delle dirette, gestione dei canali seguiti e personalizzazione della chat.",
-        "en-US": "S0undTV is an alternative Twitch client for Android TV, with chat and BTTV, FFZ and 7TV emotes, VOD search and playback, picture-in-picture, live previews, followed-channel management and chat customization.",
+        "it-IT": "S0undTV è un client alternativo per guardare le dirette Twitch su Android TV, con chat ed emote BTTV, FFZ e 7TV, ricerca e riproduzione VOD, picture-in-picture, anteprima delle dirette, gestione dei canali seguiti e personalizzazione della chat. Nel repository sono disponibili sia la versione Stable sia la Beta, selezionabili dalla sezione versioni di Flicky.",
+        "en-US": "S0undTV is an alternative Twitch client for Android TV, with chat and BTTV, FFZ and 7TV emotes, VOD search and playback, picture-in-picture, live previews, followed-channel management and chat customization. Both Stable and Beta builds are available in the repository and can be selected from Flicky’s versions section.",
     },
 }
 
