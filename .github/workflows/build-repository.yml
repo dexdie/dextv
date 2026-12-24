@@ -306,6 +306,74 @@ jobs:
           echo "Imported CloudStream stable: $target ($(wc -c < "$target") bytes)"
           rm -f "$tmp/$asset"
 
+      - name: Scarica l'ultima CloudStream Beta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p incoming
+          tmp="$RUNNER_TEMP/cloudstream-beta"
+          mkdir -p "$tmp"
+
+          # CloudStream publishes its beta as a GitHub pre-release.
+          # Select the newest non-draft pre-release and its official APK asset.
+          release="$(gh api 'repos/recloudstream/cloudstream/releases?per_page=100' | jq -cer '
+            [ .[]
+              | select(.draft == false and .prerelease == true)
+              | . as $release
+              | .assets[]
+              | select(.name == "app-prerelease-release.apk")
+              | {
+                  tag: $release.tag_name,
+                  published_at: $release.published_at,
+                  name: .name,
+                  url: .browser_download_url,
+                  digest: (.digest // "")
+                }
+            ]
+            | sort_by(.published_at)
+            | last
+          ')"
+
+          tag="$(jq -r '.tag' <<< "$release")"
+          asset="$(jq -r '.name' <<< "$release")"
+          url="$(jq -r '.url' <<< "$release")"
+          digest="$(jq -r '.digest' <<< "$release")"
+          safe_tag="$(printf '%s' "$tag" | tr -c 'A-Za-z0-9._-' '_')"
+          target="incoming/CloudStream_Beta_${safe_tag}.apk"
+
+          echo "Selected CloudStream beta release: $tag / $asset"
+          curl --fail --silent --show-error --location "$url" -o "$tmp/$asset"
+          test -s "$tmp/$asset"
+
+          if [[ "$digest" == sha256:* ]]; then
+            expected="${digest#sha256:}"
+            actual="$(sha256sum "$tmp/$asset" | cut -d ' ' -f 1)"
+            if [ "$actual" != "$expected" ]; then
+              echo "::error::CloudStream Beta SHA-256 mismatch (expected $expected, got $actual)"
+              exit 1
+            fi
+            echo "Verified CloudStream Beta SHA-256: $actual"
+          else
+            echo "Upstream beta release does not expose a SHA-256 digest."
+          fi
+
+          actual="$(sha256sum "$tmp/$asset" | cut -d ' ' -f 1)"
+          for existing in incoming/*.apk; do
+            [ -f "$existing" ] || continue
+            if [ "$(sha256sum "$existing" | cut -d ' ' -f 1)" = "$actual" ]; then
+              echo "CloudStream Beta APK already present: $existing"
+              rm -f "$tmp/$asset"
+              exit 0
+            fi
+          done
+
+          cp "$tmp/$asset" "$target"
+          published_at="$(jq -r '.published_at' <<< "$release")"
+          touch -d "$published_at" "$target"
+          echo "Imported CloudStream Beta: $target ($(wc -c < "$target") bytes)"
+          rm -f "$tmp/$asset"
+
       - name: Prepara Java per F-Droid
         uses: actions/setup-java@v4
         with:
