@@ -93,6 +93,61 @@ jobs:
           )
 
 
+      - name: Scarica l'ultima SmartTube Stable (armeabi-v7a)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          # Select the newest published non-prerelease release that actually
+          # contains the official armeabi-v7a stable APK. Beta/prerelease builds
+          # and universal/other-ABI packages are deliberately excluded.
+          releases="$(gh api 'repos/yuliskov/SmartTube/releases?per_page=100')"
+          release="$(printf '%s' "$releases" | jq -cer '
+            [ .[]
+              | select(.draft == false and .prerelease == false)
+              | . as $release
+              | .assets[]
+              | select(.name | test("^SmartTube_stable_[0-9.]+_armeabi-v7a\\.apk$"))
+              | {
+                  tag: $release.tag_name,
+                  published_at: $release.published_at,
+                  name: .name,
+                  url: .browser_download_url,
+                  digest: (.digest // "")
+                }
+            ]
+            | sort_by(.published_at)
+            | last
+          ')"
+
+          tag="$(jq -r '.tag' <<< "$release")"
+          asset="$(jq -r '.name' <<< "$release")"
+          url="$(jq -r '.url' <<< "$release")"
+          digest="$(jq -r '.digest' <<< "$release")"
+          target="incoming/$asset"
+
+          echo "Selected SmartTube stable release: $tag / $asset"
+          curl --fail --silent --show-error --location "$url" -o "$target"
+
+          if [ -n "$digest" ] && [[ "$digest" == sha256:* ]]; then
+            expected="${digest#sha256:}"
+            actual="$(sha256sum "$target" | cut -d ' ' -f 1)"
+            if [ "$actual" != "$expected" ]; then
+              echo "::error::SmartTube SHA-256 mismatch (expected $expected, got $actual)"
+              exit 1
+            fi
+            echo "Verified upstream SHA-256: $actual"
+          else
+            echo "Upstream release does not expose a SHA-256 digest; downloaded APK size: $(wc -c < "$target") bytes"
+          fi
+
+          # Preserve the upstream release publication time for F-Droid metadata.
+          published_at="$(jq -r '.published_at' <<< "$release")"
+          touch -d "$published_at" "$target"
+          test -s "$target"
+          echo "SmartTube imported into incoming/: $target ($(wc -c < "$target") bytes)"
+
       - name: Prepara Java per F-Droid
         uses: actions/setup-java@v4
         with:
