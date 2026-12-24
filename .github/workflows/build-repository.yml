@@ -35,13 +35,13 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
-      - name: Scarica il repository
+      - name: Checkout repository
         uses: actions/checkout@v4
         with:
           ref: main
           fetch-depth: 0
 
-      - name: Scarica gli APK da GitHub Releases
+      - name: Download APKs from GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -93,7 +93,7 @@ jobs:
           )
 
 
-      - name: Scarica l'ultima SmartTube Stable (armeabi-v7a)
+      - name: Download latest SmartTube Stable (armeabi-v7a)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -148,7 +148,7 @@ jobs:
           test -s "$target"
           echo "SmartTube imported into incoming/: $target ($(wc -c < "$target") bytes)"
 
-      - name: Scarica S0undTV Stable e Beta
+      - name: Download S0undTV Stable and Beta
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -238,7 +238,7 @@ jobs:
           import_apk stable "$stable_release"
           import_apk beta "$beta_release"
 
-      - name: Scarica l'ultima CloudStream Stable
+      - name: Download latest CloudStream Stable
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -306,7 +306,7 @@ jobs:
           echo "Imported CloudStream stable: $target ($(wc -c < "$target") bytes)"
           rm -f "$tmp/$asset"
 
-      - name: Scarica l'ultima CloudStream Beta
+      - name: Download latest CloudStream Beta
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -374,7 +374,7 @@ jobs:
           echo "Imported CloudStream Beta: $target ($(wc -c < "$target") bytes)"
           rm -f "$tmp/$asset"
 
-      - name: Scarica le ultime build Flicky-DexTV v7 e v8
+      - name: Download latest Flicky-DexTV v7 and v8 builds
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -436,34 +436,34 @@ jobs:
           import_artifact v8 "$selected_v8" "incoming/Flicky_DexTV_v8.apk"
 
 
-      - name: Prepara Java per F-Droid
+      - name: Set up Java for F-Droid
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Prepara Python
+      - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Riutilizza ambiente Python
+      - name: Restore Python environment cache
         id: python-env-cache
         uses: actions/cache@v4
         with:
           path: .venv
           key: ${{ runner.os }}-python-3.12-${{ hashFiles('requirements-build.txt') }}
 
-      - name: Prepara strumenti F-Droid
+      - name: Install F-Droid build tools
         if: steps.python-env-cache.outputs.cache-hit != 'true'
         run: |
           python -m venv .venv
           .venv/bin/python -m pip install --disable-pip-version-check -r requirements-build.txt
 
-      - name: Attiva ambiente Python
+      - name: Add Python environment to PATH
         run: echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
 
-      - name: Abilita icone APK ad alta risoluzione
+      - name: Enable high-resolution APK icons
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/dextv-python"
@@ -861,7 +861,7 @@ jobs:
           PY
           echo "PYTHONPATH=$RUNNER_TEMP/dextv-python${PYTHONPATH:+:$PYTHONPATH}" >> "$GITHUB_ENV"
 
-      - name: Attiva recupero icone Android
+      - name: Enable Android icon recovery
         run: |
           python - <<'PY'
           from fdroidserver import update
@@ -870,7 +870,7 @@ jobs:
           print("OK: DexTV APK icon recovery patch loaded")
           PY
 
-      - name: Prepara APK e chiave del repository
+      - name: Prepare APKs and repository signing key
         env:
           KEYSTORE_B64: ${{ secrets.FDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
@@ -903,7 +903,7 @@ jobs:
               yaml.safe_dump(config, f, sort_keys=False)
           PY
 
-      - name: Verifica e sistema le firme APK
+      - name: Verify and fix APK signatures
         env:
           KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
         run: |
@@ -931,13 +931,13 @@ jobs:
             fi
           done < <(find repo -maxdepth 1 -type f -iname '*.apk' -print0 | sort -z)
 
-      - name: Genera gli indici F-Droid
+      - name: Generate F-Droid indexes
         run: fdroid update --create-metadata
 
-      - name: Aggiunge descrizioni e date originali delle app
+      - name: Add app descriptions and original release dates
         run: python scripts/enrich-index-metadata.py
 
-      - name: Ottimizza le icone delle app
+      - name: Optimize app icons
         env:
           KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
         run: |
@@ -1618,7 +1618,7 @@ jobs:
           mv repo/entry-unsigned.jar repo/entry.jar
           jarsigner -verify repo/entry.jar
 
-      - name: Prepara gli indici per la pubblicazione
+      - name: Validate indexes for publishing
         run: |
           python - <<'PY'
           import json
@@ -1650,27 +1650,27 @@ jobs:
           print("OK: repo/index-v2.json is valid JSON")
           PY
 
-      - name: Prepara il repository online
+      - name: Prepare online repository
         run: |
           mkdir -p public/repo
           cp -a repo/. public/repo/
 
-      - name: Configura la pubblicazione
+      - name: Configure Pages deployment
         uses: actions/configure-pages@v5
 
-      - name: Carica il repository
+      - name: Upload repository artifact
         uses: actions/upload-pages-artifact@v3
         with:
           name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
           path: public/
 
-      - name: Pubblica DexTV
+      - name: Deploy DexTV
         id: deployment
         uses: actions/deploy-pages@v4
         with:
           artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
 
-      - name: Conferma disponibilità del repository
+      - name: Verify repository availability
         run: |
           set -euo pipefail
           mkdir -p downloaded
