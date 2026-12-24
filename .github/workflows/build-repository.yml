@@ -1144,6 +1144,15 @@ jobs:
                   "com.rosan.installer.x.revived": (
                       "https://cdn.apkba.com/media/com.rosan.installer.x.revived/installerx-revived-com-rosan-installer-x-revived-26-09-app-iconmediaid-d84dfa3962cf.webp"
                   ),
+                  # CloudStream uses vector-only adaptive launcher layers in its APK.
+                  # Use the original rounded launcher bitmap shipped by its official source.
+                  "com.lagradost.cloudstream3": (
+                      "https://raw.githubusercontent.com/recloudstream/cloudstream/refs/heads/master/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png"
+                  ),
+                  # The official prerelease flavor adds ".prerelease" to the application ID.
+                  "com.lagradost.cloudstream3.prerelease": (
+                      "https://raw.githubusercontent.com/recloudstream/cloudstream/refs/heads/master/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png"
+                  ),
               }
               alternative_url = alternative_icons.get(package_name)
               if alternative_url:
