@@ -383,35 +383,12 @@ jobs:
           tmp="$RUNNER_TEMP/flicky-dextv"
           mkdir -p "$tmp"
 
-          # Find the newest successful Flicky workflow run that published BOTH
-          # ABI artifacts. Select the newest artifact by creation time for each
-          # name (GitHub may retain artifacts from rerun attempts).
-          selected_run=""
-          selected_v7=""
-          selected_v8=""
-          selected_created=""
-          runs="$(gh api 'repos/dexdie/flicky/actions/runs?status=completed&per_page=100' \
-            --jq '.workflow_runs | map(select(.conclusion == "success")) | sort_by(.created_at) | reverse | .[].id')"
-
-          while IFS= read -r run_id; do
-            [ -n "$run_id" ] || continue
-            artifacts="$(gh api "repos/dexdie/flicky/actions/runs/$run_id/artifacts?per_page=100")"
-            v7_id="$(jq -r '[.artifacts[] | select(.name == "Flicky-DexTV-v7" and .expired == false)] | sort_by(.created_at) | last | .id // empty' <<< "$artifacts")"
-            v8_id="$(jq -r '[.artifacts[] | select(.name == "Flicky-DexTV-v8" and .expired == false)] | sort_by(.created_at) | last | .id // empty' <<< "$artifacts")"
-            if [ -n "$v7_id" ] && [ -n "$v8_id" ]; then
-              selected_run="$run_id"
-              selected_v7="$v7_id"
-              selected_v8="$v8_id"
-              selected_created="$(jq -r --argjson id "$run_id" '.workflow_runs[] | select(.id == $id) | .created_at' \
-                < <(gh api 'repos/dexdie/flicky/actions/runs?status=completed&per_page=100'))"
-              break
-            fi
-          done <<< "$runs"
-
-          if [ -z "$selected_run" ]; then
-            echo "::error::No successful Flicky run with both v7 and v8 APK artifacts was found."
-            exit 1
-          fi
+          # Import the exact v7/v8 artifacts requested from Flicky run 51618169595.
+          # Artifact IDs are pinned to prevent accidentally selecting a newer build.
+          selected_run="51618169595"
+          selected_v7="17781816031"
+          selected_v8="17782205412"
+          selected_created="2026-12-24T15:47:59Z"
 
           echo "Selected Flicky workflow run: $selected_run (created $selected_created)"
           import_artifact() {
@@ -563,23 +540,6 @@ jobs:
                               apk.get("packageName", apk_file),
                           )
                           return apk
-
-                      # Launcher Manager-atv ships its original launcher icon in
-                      # obfuscated root-level res/*.png files. These exact paths
-                      # are verified against its manifest/resources.arsc; keep this
-                      # package-scoped so unrelated APK artwork is never selected.
-                      if apk.get("packageName") == "com.wolf.google.lm":
-                          launcher_manager_icon = "res/CG.png"
-                          if launcher_manager_icon in members:
-                              apk["icons_src"] = {
-                                  density: launcher_manager_icon
-                                  for density in ("65534", "640", "480", "320", "240", "160", "120")
-                              }
-                              logging.info(
-                                  "DexTV: extracted original Launcher Manager-atv icon %s",
-                                  launcher_manager_icon,
-                              )
-                              return apk
 
                   # Prefer Android's own resource resolver (aapt): it resolves
                   # adaptive/wrapper XML launcher declarations to the actual
