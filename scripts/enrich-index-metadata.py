@@ -19,12 +19,12 @@ SUMMARIES = {
         "en-US": "Android client for browsing and installing apps from the DexTV repository.",
     },
     "com.lagradost.cloudstream3": {
-        "it-IT": "Cerca e guarda film e serie TV tramite estensioni e sorgenti configurabili.",
-        "en-US": "Find and watch movies and TV shows through configurable extensions and sources.",
+        "it-IT": "Cerca e guarda film e serie TV.",
+        "en-US": "Find and watch movies and TV shows.",
     },
     "com.lagradost.cloudstream3.prerelease": {
-        "it-IT": "Versione beta per cercare e guardare film e serie TV tramite estensioni e sorgenti configurabili.",
-        "en-US": "Beta version for finding and watching movies and TV shows through configurable extensions and sources.",
+        "it-IT": "Versione beta per cercare e guardare film e serie TV.",
+        "en-US": "Beta version for finding and watching movies and TV shows.",
     },
     "com.cricfytv.sports": {
         "it-IT": "Sport e cricket in streaming.",
@@ -79,12 +79,12 @@ DESCRIPTIONS = {
         "en-US": "Flicky is an Android client for F-Droid-compatible repositories. It lets you browse app catalogs, view app details and available versions, install apps, and receive updates from configured repositories, including DexTV.",
     },
     "com.lagradost.cloudstream3": {
-        "it-IT": "CloudStream è un'app multimediale open source che permette di cercare e riprodurre film e serie TV tramite estensioni o sorgenti configurabili. Include ricerca dei contenuti, lettore video integrato e gestione dei preferiti.",
-        "en-US": "CloudStream is an open-source media app for discovering and streaming movies and TV shows through configurable extensions or sources. It includes content search, a built-in video player and favorites management.",
+        "it-IT": "CloudStream è un'app open source che permette di cercare e riprodurre film e serie TV. Include ricerca dei contenuti, lettore video integrato e gestione dei preferiti.",
+        "en-US": "CloudStream is an open-source app for discovering and streaming movies and TV shows. It includes content search, a built-in video player and favorites management.",
     },
     "com.lagradost.cloudstream3.prerelease": {
-        "it-IT": "CloudStream Beta è la versione di anteprima di CloudStream. Permette di provare in anticipo le novità dell'app per cercare e riprodurre film e serie TV tramite estensioni o sorgenti configurabili.",
-        "en-US": "CloudStream Beta is the preview version of CloudStream. It provides early access to features for discovering and streaming movies and TV shows through configurable extensions or sources.",
+        "it-IT": "CloudStream Beta è la versione di anteprima di CloudStream. Permette di provare in anticipo le novità dell'app per cercare e riprodurre film e serie TV.",
+        "en-US": "CloudStream Beta is the preview version of CloudStream. It provides early access to features for discovering and streaming movies and TV shows.",
     },
     "com.cricfytv.sports": {
         "it-IT": "CRICFy TV è un'app dedicata ai contenuti sportivi e al cricket.",
