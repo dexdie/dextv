@@ -15,8 +15,8 @@ INDEX = REPO / "index-v2.json"
 # Short card summaries shown by clients such as Flicky (localized F-Droid summary).
 SUMMARIES = {
     "app.flicky": {
-        "it-IT": "Client Android per esplorare e installare app dal repository DexTV.",
-        "en-US": "Android client for browsing and installing apps from the DexTV repository.",
+        "it-IT": "Esplora e installa app dal repository DexTV.",
+        "en-US": "Browse and install apps from the DexTV repository.",
     },
     "com.lagradost.cloudstream3": {
         "it-IT": "Cerca e guarda film e serie TV.",
@@ -75,8 +75,8 @@ SUMMARIES = {
 # Full app descriptions are published as localized F-Droid metadata.
 DESCRIPTIONS = {
     "app.flicky": {
-        "it-IT": "Flicky è un client Android per repository compatibili con F-Droid. Consente di consultare il catalogo delle applicazioni, visualizzare le informazioni e le versioni disponibili, installare le app e ricevere gli aggiornamenti dai repository configurati, incluso DexTV.",
-        "en-US": "Flicky is an Android client for F-Droid-compatible repositories. It lets you browse app catalogs, view app details and available versions, install apps, and receive updates from configured repositories, including DexTV.",
+        "it-IT": "Flicky permette di consultare i cataloghi dei repository compatibili con F-Droid, visualizzare le informazioni e le versioni disponibili, installare le app e ricevere gli aggiornamenti dai repository configurati, incluso DexTV.",
+        "en-US": "Flicky lets you browse catalogs from F-Droid-compatible repositories, view app details and available versions, install apps, and receive updates from configured repositories, including DexTV.",
     },
     "com.lagradost.cloudstream3": {
         "it-IT": "CloudStream è un'app open source che permette di cercare e riprodurre film e serie TV. Include ricerca dei contenuti, lettore video integrato e gestione dei preferiti.",
