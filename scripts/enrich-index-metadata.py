@@ -55,7 +55,7 @@ SUMMARIES = {
         "en-US": "Install and manage APK files on Android.",
     },
     "com.wolf.google.lm": {
-        "it-IT": "Gestisci il launcher predefinito di Android TV.",
+        "it-IT": "Gestisci il launcher predefinito su Android TV.",
         "en-US": "Manage the default launcher on Android TV.",
     },
     "com.newapp.live": {
@@ -271,6 +271,15 @@ def main():
         try:
             package = package_id(apk, aapt)
             apk_by_package.setdefault(package, apk)
+            if apk.name == "LM Mini v2.apk":
+                SUMMARIES[package] = {
+                    "it-IT": "Gestisci il launcher predefinito su Fire OS 6 e 7.",
+                    "en-US": "Manage the default launcher on Fire OS 6 and 7.",
+                }
+                DESCRIPTIONS[package] = {
+                    "it-IT": "Launcher Manager permette di gestire il launcher predefinito su Fire OS 6 e 7 e scegliere una schermata iniziale alternativa.",
+                    "en-US": "Launcher Manager lets you manage the default launcher on Fire OS 6 and 7 and choose an alternative home screen.",
+                }
             source = INCOMING / apk.name
             added, updated = git_dates(source if source.is_file() else apk)
         except Exception as exc:
