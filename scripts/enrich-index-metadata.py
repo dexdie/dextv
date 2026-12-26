@@ -39,8 +39,8 @@ SUMMARIES = {
         "en-US": "Customizable alternative launcher for Android TV.",
     },
     "it.rainet.androidtv": {
-        "it-IT": "Dirette Rai e contenuti on demand.",
-        "en-US": "Live Rai channels and on-demand content.",
+        "it-IT": "Programmi, film, serie TV e dirette Rai.",
+        "en-US": "Rai shows, films, series and live channels.",
     },
     "pl.solidexplorer2": {
         "it-IT": "File manager con doppio pannello e supporto cloud.",
@@ -91,16 +91,16 @@ DESCRIPTIONS = {
         "en-US": "CRICFy TV is an app dedicated to sports content, with a focus on cricket.",
     },
     "it.mediaset.infinitytv": {
-        "it-IT": "Mediaset Infinity permette di guardare programmi, fiction, film, serie TV e le dirette dei canali Mediaset.",
-        "en-US": "Mediaset Infinity offers on-demand shows, movies and series, as well as live Mediaset channels.",
+        "it-IT": "Mediaset Infinity permette di guardare in diretta i canali Mediaset e rivedere programmi, fiction, film e serie TV on demand.",
+        "en-US": "Mediaset Infinity lets you watch Mediaset channels live and stream shows, series, films and other on-demand content.",
     },
     "com.spocky.projengmenu": {
         "it-IT": "Projectivy Launcher è una schermata iniziale alternativa per Android TV, con personalizzazione dell'interfaccia, delle app e delle scorciatoie.",
         "en-US": "Projectivy Launcher is an alternative Android TV home screen with customizable layouts, apps and shortcuts.",
     },
     "it.rainet.androidtv": {
-        "it-IT": "RaiPlay permette di guardare in diretta i canali Rai e rivedere programmi, fiction, film e altri contenuti on demand.",
-        "en-US": "RaiPlay lets you watch Rai channels live and stream programmes, series, films and other on-demand content.",
+        "it-IT": "RaiPlay permette di guardare in diretta i canali Rai e rivedere programmi, fiction, film e serie TV on demand.",
+        "en-US": "RaiPlay lets you watch Rai channels live and stream shows, series, films and other on-demand content.",
     },
     "pl.solidexplorer2": {
         "it-IT": "Solid Explorer è un file manager con doppio pannello, gestione degli archivi e accesso a file locali, di rete e cloud.",
