@@ -35,8 +35,8 @@ SUMMARIES = {
         "en-US": "Mediaset shows, films, series and live channels.",
     },
     "com.spocky.projengmenu": {
-        "it-IT": "Launcher alternativo personalizzabile per Android TV.",
-        "en-US": "Customizable alternative launcher for Android TV.",
+        "it-IT": "Launcher alternativo personalizzabile.",
+        "en-US": "Customizable alternative launcher.",
     },
     "it.rainet.androidtv": {
         "it-IT": "Programmi, film, serie TV e dirette Rai.",
@@ -63,12 +63,12 @@ SUMMARIES = {
         "en-US": "Media app for video playback.",
     },
     "org.smarttube.stable": {
-        "it-IT": "Client YouTube per Android TV.",
-        "en-US": "YouTube client for Android TV.",
+        "it-IT": "Client YouTube.",
+        "en-US": "YouTube client.",
     },
     "com.s0und.s0undtv": {
-        "it-IT": "Client Twitch per Android TV, con versioni Stable e Beta.",
-        "en-US": "Twitch client for Android TV, with Stable and Beta versions.",
+        "it-IT": "Client Twitch, con versioni Stable e Beta.",
+        "en-US": "Twitch client, with Stable and Beta versions.",
     },
 }
 
@@ -95,8 +95,8 @@ DESCRIPTIONS = {
         "en-US": "Mediaset Infinity lets you watch Mediaset channels live and stream shows, series, films and other on-demand content.",
     },
     "com.spocky.projengmenu": {
-        "it-IT": "Projectivy Launcher è una schermata iniziale alternativa per Android TV, con personalizzazione dell'interfaccia, delle app e delle scorciatoie.",
-        "en-US": "Projectivy Launcher is an alternative Android TV home screen with customizable layouts, apps and shortcuts.",
+        "it-IT": "Projectivy Launcher è una schermata iniziale alternativa, con personalizzazione dell'interfaccia, delle app e delle scorciatoie.",
+        "en-US": "Projectivy Launcher is an alternative home screen with customizable layouts, apps and shortcuts.",
     },
     "it.rainet.androidtv": {
         "it-IT": "RaiPlay permette di guardare in diretta i canali Rai e rivedere programmi, fiction, film e serie TV on demand.",
@@ -123,12 +123,12 @@ DESCRIPTIONS = {
         "en-US": "TFlix is a media app for accessing video content provided through its service.",
     },
     "org.smarttube.stable": {
-        "it-IT": "SmartTube è un client multimediale open source per Android TV e TV box, con interfaccia ottimizzata per il telecomando, riproduzione fino a 8K, HDR e 60 fps, controllo della velocità, chat live e integrazione SponsorBlock. Non richiede Google Play Services.",
-        "en-US": "SmartTube is an open-source media client for Android TV and TV boxes, with a remote-friendly interface, playback up to 8K, HDR and 60 fps, speed controls, live chat and SponsorBlock integration. Google Play Services are not required.",
+        "it-IT": "SmartTube è un client multimediale open source per TV box, con interfaccia ottimizzata per il telecomando, riproduzione fino a 8K, HDR e 60 fps, controllo della velocità, chat live e integrazione SponsorBlock. Non richiede Google Play Services.",
+        "en-US": "SmartTube is an open-source media client for TV boxes, with a remote-friendly interface, playback up to 8K, HDR and 60 fps, speed controls, live chat and SponsorBlock integration. Google Play Services are not required.",
     },
     "com.s0und.s0undtv": {
-        "it-IT": "S0undTV è un client alternativo per guardare le dirette Twitch su Android TV, con chat ed emote BTTV, FFZ e 7TV, ricerca e riproduzione VOD, picture-in-picture, anteprima delle dirette, gestione dei canali seguiti e personalizzazione della chat. Nel repository sono disponibili sia la versione Stable sia la Beta, selezionabili dalla sezione versioni di Flicky.",
-        "en-US": "S0undTV is an alternative Twitch client for Android TV, with chat and BTTV, FFZ and 7TV emotes, VOD search and playback, picture-in-picture, live previews, followed-channel management and chat customization. Both Stable and Beta builds are available in the repository and can be selected from Flicky’s versions section.",
+        "it-IT": "S0undTV è un client alternativo per guardare le dirette Twitch, con chat ed emote BTTV, FFZ e 7TV, ricerca e riproduzione VOD, picture-in-picture, anteprima delle dirette, gestione dei canali seguiti e personalizzazione della chat. Nel repository sono disponibili sia la versione Stable sia la Beta, selezionabili dalla sezione versioni di Flicky.",
+        "en-US": "S0undTV is an alternative Twitch client, with chat and BTTV, FFZ and 7TV emotes, VOD search and playback, picture-in-picture, live previews, followed-channel management and chat customization. Both Stable and Beta builds are available in the repository and can be selected from Flicky’s versions section.",
     },
 }
 
