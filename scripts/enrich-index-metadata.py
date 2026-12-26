@@ -31,16 +31,16 @@ SUMMARIES = {
         "en-US": "Sports and cricket streaming.",
     },
     "it.mediaset.infinitytv": {
-        "it-IT": "Programmi, film, serie TV e dirette Mediaset.",
-        "en-US": "Mediaset shows, films, series and live channels.",
+        "it-IT": "Programmi, film, serie TV e dirette Mediaset, senza pubblicità.",
+        "en-US": "Mediaset shows, films, series and live channels, ad-free.",
     },
     "com.spocky.projengmenu": {
         "it-IT": "Launcher alternativo personalizzabile.",
         "en-US": "Customizable alternative launcher.",
     },
     "it.rainet.androidtv": {
-        "it-IT": "Programmi, film, serie TV e dirette Rai.",
-        "en-US": "Rai shows, films, series and live channels.",
+        "it-IT": "Programmi, film, serie TV e dirette Rai, senza pubblicità.",
+        "en-US": "Rai shows, films, series and live channels, ad-free.",
     },
     "pl.solidexplorer2": {
         "it-IT": "File manager con doppio pannello e supporto cloud.",
@@ -63,12 +63,12 @@ SUMMARIES = {
         "en-US": "Media app for video playback.",
     },
     "org.smarttube.stable": {
-        "it-IT": "Client YouTube.",
-        "en-US": "YouTube client.",
+        "it-IT": "Client YouTube senza pubblicità.",
+        "en-US": "Ad-free YouTube client.",
     },
     "com.s0und.s0undtv": {
-        "it-IT": "Client Twitch, con versioni Stable e Beta.",
-        "en-US": "Twitch client, with Stable and Beta versions.",
+        "it-IT": "Client Twitch senza pubblicità, con versioni Stable e Beta.",
+        "en-US": "Ad-free Twitch client, with Stable and Beta versions.",
     },
 }
 
@@ -91,16 +91,16 @@ DESCRIPTIONS = {
         "en-US": "CRICFy TV is an app dedicated to sports content, with a focus on cricket.",
     },
     "it.mediaset.infinitytv": {
-        "it-IT": "Mediaset Infinity permette di guardare in diretta i canali Mediaset e rivedere programmi, fiction, film e serie TV on demand.",
-        "en-US": "Mediaset Infinity lets you watch Mediaset channels live and stream shows, series, films and other on-demand content.",
+        "it-IT": "Mediaset Infinity permette di guardare in diretta i canali Mediaset e rivedere programmi, fiction, film e serie TV on demand, senza pubblicità.",
+        "en-US": "Mediaset Infinity lets you watch Mediaset channels live and stream shows, series, films and other on-demand content, ad-free.",
     },
     "com.spocky.projengmenu": {
         "it-IT": "Projectivy Launcher è una schermata iniziale alternativa, con personalizzazione dell'interfaccia, delle app e delle scorciatoie.",
         "en-US": "Projectivy Launcher is an alternative home screen with customizable layouts, apps and shortcuts.",
     },
     "it.rainet.androidtv": {
-        "it-IT": "RaiPlay permette di guardare in diretta i canali Rai e rivedere programmi, fiction, film e serie TV on demand.",
-        "en-US": "RaiPlay lets you watch Rai channels live and stream shows, series, films and other on-demand content.",
+        "it-IT": "RaiPlay permette di guardare in diretta i canali Rai e rivedere programmi, fiction, film e serie TV on demand, senza pubblicità.",
+        "en-US": "RaiPlay lets you watch Rai channels live and stream shows, series, films and other on-demand content, ad-free.",
     },
     "pl.solidexplorer2": {
         "it-IT": "Solid Explorer è un file manager con doppio pannello, gestione degli archivi e accesso a file locali, di rete e cloud.",
@@ -123,12 +123,12 @@ DESCRIPTIONS = {
         "en-US": "TFlix is a media app for accessing video content provided through its service.",
     },
     "org.smarttube.stable": {
-        "it-IT": "SmartTube è un client multimediale open source per TV box, con interfaccia ottimizzata per il telecomando, riproduzione fino a 8K, HDR e 60 fps, controllo della velocità, chat live e integrazione SponsorBlock. Non richiede Google Play Services.",
-        "en-US": "SmartTube is an open-source media client for TV boxes, with a remote-friendly interface, playback up to 8K, HDR and 60 fps, speed controls, live chat and SponsorBlock integration. Google Play Services are not required.",
+        "it-IT": "SmartTube è un client multimediale open source per TV box, con interfaccia ottimizzata per il telecomando, riproduzione fino a 8K, HDR e 60 fps, controllo della velocità, chat live e integrazione SponsorBlock. Non richiede Google Play Services e offre un'esperienza senza pubblicità.",
+        "en-US": "SmartTube is an open-source media client for TV boxes, with a remote-friendly interface, playback up to 8K, HDR and 60 fps, speed controls, live chat and SponsorBlock integration. Google Play Services are not required, and the app provides an ad-free experience.",
     },
     "com.s0und.s0undtv": {
-        "it-IT": "S0undTV è un client alternativo per guardare le dirette Twitch, con chat ed emote BTTV, FFZ e 7TV, ricerca e riproduzione VOD, picture-in-picture, anteprima delle dirette, gestione dei canali seguiti e personalizzazione della chat. Nel repository sono disponibili sia la versione Stable sia la Beta, selezionabili dalla sezione versioni di Flicky.",
-        "en-US": "S0undTV is an alternative Twitch client, with chat and BTTV, FFZ and 7TV emotes, VOD search and playback, picture-in-picture, live previews, followed-channel management and chat customization. Both Stable and Beta builds are available in the repository and can be selected from Flicky’s versions section.",
+        "it-IT": "S0undTV è un client alternativo per guardare le dirette Twitch, con chat ed emote BTTV, FFZ e 7TV, ricerca e riproduzione VOD, picture-in-picture, anteprima delle dirette, gestione dei canali seguiti e personalizzazione della chat. Nel repository sono disponibili sia la versione Stable sia la Beta, selezionabili dalla sezione versioni di Flicky. L'app offre un'esperienza senza pubblicità.",
+        "en-US": "S0undTV is an alternative Twitch client, with chat and BTTV, FFZ and 7TV emotes, VOD search and playback, picture-in-picture, live previews, followed-channel management and chat customization. Both Stable and Beta builds are available in the repository and can be selected from Flicky’s versions section. The app provides an ad-free experience.",
     },
 }
 
