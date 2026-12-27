@@ -23,8 +23,8 @@ SUMMARIES = {
         "en-US": "Find and watch movies and TV shows.",
     },
     "com.lagradost.cloudstream3.prerelease": {
-        "it-IT": "Versione beta per cercare e guardare film e serie TV.",
-        "en-US": "Beta version for finding and watching movies and TV shows.",
+        "it-IT": "Cerca e guarda film e serie TV. (versione Beta)",
+        "en-US": "Find and watch movies and TV shows. (Beta version)",
     },
     "com.cricfytv.sports": {
         "it-IT": "Sport e cricket in streaming.",
@@ -83,8 +83,8 @@ DESCRIPTIONS = {
         "en-US": "CloudStream is an open-source app for discovering and streaming movies and TV shows. It includes content search, a built-in video player and favorites management.",
     },
     "com.lagradost.cloudstream3.prerelease": {
-        "it-IT": "CloudStream Beta è la versione di anteprima di CloudStream. Permette di provare in anticipo le novità dell'app per cercare e riprodurre film e serie TV.",
-        "en-US": "CloudStream Beta is the preview version of CloudStream. It provides early access to features for discovering and streaming movies and TV shows.",
+        "it-IT": "CloudStream è un'app open source che permette di cercare e riprodurre film e serie TV. Include ricerca dei contenuti, lettore video integrato e gestione dei preferiti. (versione Beta)",
+        "en-US": "CloudStream is an open-source app for discovering and streaming movies and TV shows. It includes content search, a built-in video player and favorites management. (Beta version)",
     },
     "com.cricfytv.sports": {
         "it-IT": "CRICFy TV è un'app dedicata ai contenuti sportivi e al cricket.",
