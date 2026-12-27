@@ -67,8 +67,8 @@ SUMMARIES = {
         "en-US": "Ad-free YouTube client.",
     },
     "com.s0und.s0undtv": {
-        "it-IT": "Client Twitch senza pubblicità, con versioni Stable e Beta.",
-        "en-US": "Ad-free Twitch client, with Stable and Beta versions.",
+        "it-IT": "Client Twitch senza pubblicità. (versione Stabile e Beta)",
+        "en-US": "Ad-free Twitch client. (Stable and Beta versions)",
     },
 }
 
@@ -127,8 +127,8 @@ DESCRIPTIONS = {
         "en-US": "SmartTube is an open-source media client for TV boxes, with a remote-friendly interface, playback up to 8K, HDR and 60 fps, speed controls, live chat and SponsorBlock integration. Google Play Services are not required, and the app provides an ad-free experience.",
     },
     "com.s0und.s0undtv": {
-        "it-IT": "S0undTV è un client alternativo per guardare le dirette Twitch, con chat ed emote BTTV, FFZ e 7TV, ricerca e riproduzione VOD, picture-in-picture, anteprima delle dirette, gestione dei canali seguiti e personalizzazione della chat. Nel repository sono disponibili sia la versione Stable sia la Beta, selezionabili dalla sezione versioni di Flicky. L'app offre un'esperienza senza pubblicità.",
-        "en-US": "S0undTV is an alternative Twitch client, with chat and BTTV, FFZ and 7TV emotes, VOD search and playback, picture-in-picture, live previews, followed-channel management and chat customization. Both Stable and Beta builds are available in the repository and can be selected from Flicky’s versions section. The app provides an ad-free experience.",
+        "it-IT": "S0undTV è un client alternativo per guardare le dirette Twitch, con chat ed emote BTTV, FFZ e 7TV, ricerca e riproduzione VOD, picture-in-picture, anteprima delle dirette, gestione dei canali seguiti e personalizzazione della chat. L'app offre un'esperienza senza pubblicità. (versione Stabile e Beta)",
+        "en-US": "S0undTV is an alternative Twitch client, with chat and BTTV, FFZ and 7TV emotes, VOD search and playback, picture-in-picture, live previews, followed-channel management and chat customization. The app provides an ad-free experience. (Stable and Beta versions)",
     },
 }
 
