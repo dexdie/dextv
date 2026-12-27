@@ -47,7 +47,7 @@ SUMMARIES = {
         "en-US": "Dual-pane file manager with cloud support.",
     },
     "com.cxinventor.file.explorer": {
-        "it-IT": "Gestisci file locali e di rete in modo semplice.",
+        "it-IT": "Gestisci file locali e di rete.",
         "en-US": "Easily manage local and network files.",
     },
     "com.rosan.installer.x.revived": {
