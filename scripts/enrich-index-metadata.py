@@ -314,6 +314,9 @@ def add_platform_label(value, platform):
             if had_period:
                 text += "."
 
+        # Normalize again after all metadata transformations, including non-breaking spaces.
+        text = re.sub(r"[\\s\\u00a0]+([.!?])", r"\\1", text)
+
         if platform == "Fire OS, Android TV":
             return text
         return text + " (" + platform + ")"
