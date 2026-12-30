@@ -280,6 +280,24 @@ def main():
                     "it-IT": "Launcher Manager permette di gestire il launcher predefinito su Fire OS 6 e 7 e scegliere una schermata iniziale alternativa.",
                     "en-US": "Launcher Manager lets you manage the default launcher on Fire OS 6 and 7 and choose an alternative home screen.",
                 }
+            if apk.name == "tflix_v3.0.apk":
+                SUMMARIES[package] = {
+                    "it-IT": "Guarda film e serie TV in streaming. (solo Android TV)",
+                    "en-US": "Stream movies and TV shows. (Android TV only)",
+                }
+                DESCRIPTIONS[package] = {
+                    "it-IT": "TFlix permette di guardare film e serie TV in streaming. (solo Android TV)",
+                    "en-US": "TFlix lets you stream movies and TV shows. (Android TV only)",
+                }
+            elif apk.name == "TFLIX_v4.0_Premium_apkmb.com.apk":
+                SUMMARIES[package] = {
+                    "it-IT": "Guarda film e serie TV in streaming. (Fire OS e Android TV)",
+                    "en-US": "Stream movies and TV shows. (Fire OS and Android TV)",
+                }
+                DESCRIPTIONS[package] = {
+                    "it-IT": "TFlix permette di guardare film e serie TV in streaming. (Fire OS e Android TV)",
+                    "en-US": "TFlix lets you stream movies and TV shows. (Fire OS and Android TV)",
+                }
             source = INCOMING / apk.name
             added, updated = git_dates(source if source.is_file() else apk)
         except Exception as exc:
