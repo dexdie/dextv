@@ -274,7 +274,7 @@ def add_platform_label(value, platform):
             elif re.search(r"(?i)\b(versione|version|stable|beta|stabile)\b", note):
                 version_note = note
                 text = text[:match.start()].rstrip()
-        text = re.sub(r"(?i)\s*[-–—:]?\s*(?:solo\s+)?(?:android tv|fire\s*os)(?:\s*(?:e|,|\+)\s*(?:android tv|fire\s*os))?\s*$", "", text).rstrip()
+        text = re.sub(r"(?i)\s*[-–—:]?\s*(?:solo\s+)?(?:android tv|fire\s*os(?:\s*\d+(?:\s*(?:e|,)\s*\d+)*)?)(?:\s*(?:e|,|\+)\s*(?:android tv|fire\s*os(?:\s*\d+(?:\s*(?:e|,)\s*\d+)*)?))?\s*$", "", text).rstrip()
         if version_note:
             text += " - (" + version_note + ")"
         return text + " (" + platform + ")"
