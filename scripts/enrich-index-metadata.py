@@ -399,8 +399,14 @@ def main():
             print(f"WARNING: {package}: app-specific {' and '.join(missing_fields)} unavailable; left unset.")
 
         platform = platforms_by_package.get(package) or infer_platform(metadata.get("summary"), metadata.get("description"))
-        metadata["summary"] = add_platform_label(metadata.get("summary"), platform)
-        metadata["description"] = add_platform_label(metadata.get("description"), platform)
+        # F-Droid index-v2 localized fields must be objects, never JSON null.
+        # If no usable localized text exists, omit the field entirely.
+        for field in ("summary", "description"):
+            value = metadata.get(field)
+            if value is None:
+                metadata.pop(field, None)
+            else:
+                metadata[field] = add_platform_label(value, platform)
 
         author = google_play_author(package)
         if not author and package in apk_by_package:
