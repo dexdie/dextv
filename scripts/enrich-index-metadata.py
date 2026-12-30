@@ -306,6 +306,8 @@ def add_platform_label(value, platform):
         text = re.sub(r"(?i)\s*[-–—:]?\s*(?:solo\s+)?(?:android tv|fire\s*os(?:\s*\d+(?:\s*(?:e|,)\s*\d+)*)?)(?:\s*(?:e|,|\+)\s*(?:android tv|fire\s*os(?:\s*\d+(?:\s*(?:e|,)\s*\d+)*)?))?\s*$", "", text).rstrip()
         if version_note:
             text += " - " + version_note
+        if platform == "Fire OS, Android TV":
+            return text
         return text + "(" + platform + ")"
     if isinstance(value, dict):
         return {locale: add_platform_label(text, platform) for locale, text in value.items()}
@@ -325,6 +327,8 @@ def main():
             apk_by_package.setdefault(package, apk)
             if apk.name == "SportzX_v3.2_No_Ads_apkmb.com.apk":
                 platforms_by_package[package] = "Fire OS, Android TV"
+            elif apk.name == "RaiPlay-v5.0.1-ajstrick81_Patches-v1.63.2.apk":
+                platforms_by_package[package] = "Android TV"
             elif apk.name == "LM (ATV) - 1.0.4.apk" or apk.name == "tflix_v3.0.apk":
                 platforms_by_package[package] = "Android TV"
             elif apk.name == "LM Mini v2.apk":
