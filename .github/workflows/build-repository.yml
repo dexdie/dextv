@@ -934,6 +934,9 @@ jobs:
       - name: Generate F-Droid indexes
         run: fdroid update --create-metadata
 
+      - name: Test app metadata normalization
+        run: python -m unittest discover -s scripts/tests -v
+
       - name: Add app descriptions and original release dates
         run: python scripts/enrich-index-metadata.py
 
