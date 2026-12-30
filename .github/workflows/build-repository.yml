@@ -1660,8 +1660,19 @@ jobs:
               print(f"OK: {filename} ({path.stat().st_size} bytes)")
 
           with open("repo/index-v2.json", encoding="utf-8") as f:
-              json.load(f)
-          print("OK: repo/index-v2.json is valid JSON")
+              index = json.load(f)
+          if not isinstance(index.get("packages"), dict):
+              raise SystemExit("index-v2.json packages must be an object")
+          for package, record in index["packages"].items():
+              metadata = record.get("metadata")
+              if not isinstance(metadata, dict):
+                  raise SystemExit(f"{package}: metadata must be an object")
+              for field in ("name", "summary", "description"):
+                  if field in metadata and metadata[field] is not None and not isinstance(metadata[field], dict):
+                      raise SystemExit(f"{package}: metadata.{field} must be a localized object")
+                  if field in metadata and metadata[field] is None:
+                      raise SystemExit(f"{package}: metadata.{field} must not be null")
+          print("OK: repo/index-v2.json is valid and localized metadata fields are objects")
           PY
 
       - name: Prepare online repository
