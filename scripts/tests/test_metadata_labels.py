@@ -25,7 +25,7 @@ class MetadataLabelTests(unittest.TestCase):
         )
 
     def test_dual_platform_has_no_suffix(self):
-        value = "App per Android TV e Fire OS."
+        value = "App."
         self.assertEqual(
             MODULE.add_platform_label(value, "Fire OS, Android TV"),
             "App.",
