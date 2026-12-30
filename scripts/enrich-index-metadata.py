@@ -282,12 +282,12 @@ def main():
                 }
             if apk.name == "tflix_v3.0.apk":
                 SUMMARIES[package] = {
-                    "it-IT": "Sport in streaming. (solo Android TV)",
-                    "en-US": "Media app for video playback. (Android TV only)",
+                    "it-IT": "Sport in streaming. (Android TV)",
+                    "en-US": "Media app for video playback. (Android TV)",
                 }
                 DESCRIPTIONS[package] = {
-                    "it-IT": "TFlix è un'app multimediale per accedere ai contenuti video disponibili tramite il servizio. (solo Android TV)",
-                    "en-US": "TFlix is a media app for accessing video content provided through its service. (Android TV only)",
+                    "it-IT": "TFlix è un'app multimediale per accedere ai contenuti video disponibili tramite il servizio. (Android TV)",
+                    "en-US": "TFlix is a media app for accessing video content provided through its service. (Android TV)",
                 }
             elif apk.name == "TFLIX_v4.0_Premium_apkmb.com.apk":
                 SUMMARIES[package] = {
