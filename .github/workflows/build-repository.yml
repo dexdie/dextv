@@ -1636,6 +1636,7 @@ jobs:
         run: |
           python - <<'PY'
           import json
+          import re
           import zipfile
           from pathlib import Path
 
@@ -1672,6 +1673,17 @@ jobs:
                       raise SystemExit(f"{package}: metadata.{field} must be a localized object")
                   if field in metadata and metadata[field] is None:
                       raise SystemExit(f"{package}: metadata.{field} must not be null")
+              for field in ("summary", "description"):
+                  localized = metadata.get(field)
+                  if not isinstance(localized, dict) or not any(
+                      isinstance(value, str) and value.strip() for value in localized.values()
+                  ):
+                      raise SystemExit(f"{package}: required metadata.{field} is missing or empty")
+                  for locale, value in localized.items():
+                      if isinstance(value, str) and value.strip() and not re.search(
+                          r"\((?:Fire OS(?: 6, 7)?|Android TV|Fire OS, Android TV)\)$", value
+                      ):
+                          raise SystemExit(f"{package}: metadata.{field}[{locale}] has no platform suffix")
           print("OK: repo/index-v2.json is valid and localized metadata fields are objects")
           PY
 
