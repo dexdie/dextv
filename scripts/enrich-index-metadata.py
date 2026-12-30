@@ -282,21 +282,21 @@ def main():
                 }
             if apk.name == "tflix_v3.0.apk":
                 SUMMARIES[package] = {
-                    "it-IT": "Guarda film e serie TV in streaming. (solo Android TV)",
-                    "en-US": "Stream movies and TV shows. (Android TV only)",
+                    "it-IT": "Sport in streaming. (solo Android TV)",
+                    "en-US": "Media app for video playback. (Android TV only)",
                 }
                 DESCRIPTIONS[package] = {
-                    "it-IT": "TFlix permette di guardare film e serie TV in streaming. (solo Android TV)",
-                    "en-US": "TFlix lets you stream movies and TV shows. (Android TV only)",
+                    "it-IT": "TFlix è un'app multimediale per accedere ai contenuti video disponibili tramite il servizio. (solo Android TV)",
+                    "en-US": "TFlix is a media app for accessing video content provided through its service. (Android TV only)",
                 }
             elif apk.name == "TFLIX_v4.0_Premium_apkmb.com.apk":
                 SUMMARIES[package] = {
-                    "it-IT": "Guarda film e serie TV in streaming. (Fire OS e Android TV)",
-                    "en-US": "Stream movies and TV shows. (Fire OS and Android TV)",
+                    "it-IT": "Sport in streaming. (Fire OS, Android TV)",
+                    "en-US": "Media app for video playback. (Fire OS, Android TV)",
                 }
                 DESCRIPTIONS[package] = {
-                    "it-IT": "TFlix permette di guardare film e serie TV in streaming. (Fire OS e Android TV)",
-                    "en-US": "TFlix lets you stream movies and TV shows. (Fire OS and Android TV)",
+                    "it-IT": "TFlix è un'app multimediale per accedere ai contenuti video disponibili tramite il servizio. (Fire OS, Android TV)",
+                    "en-US": "TFlix is a media app for accessing video content provided through its service. (Fire OS, Android TV)",
                 }
             source = INCOMING / apk.name
             added, updated = git_dates(source if source.is_file() else apk)
