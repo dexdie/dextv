@@ -291,7 +291,7 @@ def infer_platform(*values):
 def add_platform_label(value, platform):
     """Normalize version notes and platform suffix punctuation."""
     if isinstance(value, str):
-        text = value.strip()
+        text = re.sub(r"\\s+([.!?])", r"\\1", value.strip())
         version_note = None
         match = re.search(r"\s*\(([^()]*)\)\s*$", text)
         if match:
