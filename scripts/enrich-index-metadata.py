@@ -30,6 +30,10 @@ SUMMARIES = {
         "it-IT": "Sport e cricket in streaming.",
         "en-US": "Sports and cricket streaming.",
     },
+    "com.sportzx.live": {
+        "it-IT": "Sport in diretta e canali sportivi.",
+        "en-US": "Live sports and sports channels.",
+    },
     "it.mediaset.infinitytv": {
         "it-IT": "Programmi, film, serie TV e dirette Mediaset, senza pubblicità.",
         "en-US": "Mediaset shows, films, series and live channels, ad-free.",
@@ -89,6 +93,10 @@ DESCRIPTIONS = {
     "com.cricfytv.sports": {
         "it-IT": "CRICFy TV è un'app dedicata ai contenuti sportivi e al cricket.",
         "en-US": "CRICFy TV is an app dedicated to sports content, with a focus on cricket.",
+    },
+    "com.sportzx.live": {
+        "it-IT": "SportzX permette di seguire eventi sportivi in diretta e consultare canali dedicati a calcio, motori, sport da combattimento, basket e altre discipline. Include sezioni per eventi live e contenuti sportivi.",
+        "en-US": "SportzX lets users follow live sporting events and browse channels covering football, motorsports, combat sports, basketball and other disciplines. It includes sections for live events and sports content.",
     },
     "it.mediaset.infinitytv": {
         "it-IT": "Mediaset Infinity permette di guardare in diretta i canali Mediaset e rivedere programmi, fiction, film e serie TV on demand, senza pubblicità.",
@@ -315,7 +323,9 @@ def main():
         try:
             package = package_id(apk, aapt)
             apk_by_package.setdefault(package, apk)
-            if apk.name == "LM (ATV) - 1.0.4.apk" or apk.name == "tflix_v3.0.apk":
+            if apk.name == "SportzX_v3.2_No_Ads_apkmb.com.apk":
+                platforms_by_package[package] = "Fire OS, Android TV"
+            elif apk.name == "LM (ATV) - 1.0.4.apk" or apk.name == "tflix_v3.0.apk":
                 platforms_by_package[package] = "Android TV"
             elif apk.name == "LM Mini v2.apk":
                 platforms_by_package[package] = "Fire OS 6, 7"
@@ -399,14 +409,14 @@ def main():
             print(f"WARNING: {package}: app-specific {' and '.join(missing_fields)} unavailable; left unset.")
 
         platform = platforms_by_package.get(package) or infer_platform(metadata.get("summary"), metadata.get("description"))
-        # F-Droid index-v2 localized fields must be objects, never JSON null.
-        # If no usable localized text exists, omit the field entirely.
+        # Every app must have both localized texts; never publish an incomplete record.
         for field in ("summary", "description"):
             value = metadata.get(field)
-            if value is None:
-                metadata.pop(field, None)
-            else:
-                metadata[field] = add_platform_label(value, platform)
+            if not has_localized_text(value):
+                raise SystemExit(
+                    f"{package}: required {field} is missing; add curated metadata before publishing."
+                )
+            metadata[field] = add_platform_label(value, platform)
 
         author = google_play_author(package)
         if not author and package in apk_by_package:
