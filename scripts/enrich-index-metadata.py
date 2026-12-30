@@ -305,8 +305,8 @@ def add_platform_label(value, platform):
         text = re.sub(r"(?i)\bsolo\s+(?:android tv|fire\s*os(?:\s*\d+(?:\s*(?:e|,)\s*\d+)*)?)", "", text)
         text = re.sub(r"(?i)\s*[-–—:]?\s*(?:solo\s+)?(?:android tv|fire\s*os(?:\s*\d+(?:\s*(?:e|,)\s*\d+)*)?)(?:\s*(?:e|,|\+)\s*(?:android tv|fire\s*os(?:\s*\d+(?:\s*(?:e|,)\s*\d+)*)?))?\s*$", "", text).rstrip()
         if version_note:
-            text += " - (" + version_note + ")"
-        return text + " (" + platform + ")"
+            text += " - " + version_note
+        return text + "(" + platform + ")"
     if isinstance(value, dict):
         return {locale: add_platform_label(text, platform) for locale, text in value.items()}
     return value
