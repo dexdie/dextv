@@ -1680,10 +1680,13 @@ jobs:
                   ):
                       raise SystemExit(f"{package}: required metadata.{field} is missing or empty")
                   for locale, value in localized.items():
-                      if isinstance(value, str) and value.strip() and not re.search(
-                          r"\((?:Fire OS(?: 6, 7)?|Android TV|Fire OS, Android TV)\)$", value
-                      ):
-                          raise SystemExit(f"{package}: metadata.{field}[{locale}] has no platform suffix")
+                      if not isinstance(value, str) or not value.strip():
+                          raise SystemExit(f"{package}: metadata.{field}[{locale}] is empty")
+                      # Dual-platform apps intentionally have no suffix. If a suffix
+                      # is present, it must be one of the supported single-platform labels.
+                      suffix = re.search(r"\((?:Fire OS(?: 6, 7)?|Android TV)\)$", value)
+                      if "(" in value and value.rstrip().endswith(")") and not suffix:
+                          raise SystemExit(f"{package}: metadata.{field}[{locale}] has an invalid platform suffix")
           print("OK: repo/index-v2.json is valid and localized metadata fields are objects")
           PY
 
