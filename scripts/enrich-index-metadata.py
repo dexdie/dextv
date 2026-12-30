@@ -67,8 +67,8 @@ SUMMARIES = {
         "en-US": "Ad-free YouTube client.",
     },
     "com.s0und.s0undtv": {
-        "it-IT": "Client Twitch senza pubblicità. (versione Stabile e Beta)",
-        "en-US": "Ad-free Twitch client. (Stable and Beta versions)",
+        "it-IT": "Client Twitch senza pubblicità.",
+        "en-US": "Ad-free Twitch client.",
     },
 }
 
@@ -127,8 +127,8 @@ DESCRIPTIONS = {
         "en-US": "SmartTube is an open-source media client for TV boxes, with a remote-friendly interface, playback up to 8K, HDR and 60 fps, speed controls, live chat and SponsorBlock integration. Google Play Services are not required, and the app provides an ad-free experience.",
     },
     "com.s0und.s0undtv": {
-        "it-IT": "S0undTV è un client alternativo per guardare le dirette Twitch, con chat ed emote BTTV, FFZ e 7TV, ricerca e riproduzione VOD, picture-in-picture, anteprima delle dirette, gestione dei canali seguiti e personalizzazione della chat. L'app offre un'esperienza senza pubblicità. (versione Stabile e Beta)",
-        "en-US": "S0undTV is an alternative Twitch client, with chat and BTTV, FFZ and 7TV emotes, VOD search and playback, picture-in-picture, live previews, followed-channel management and chat customization. The app provides an ad-free experience. (Stable and Beta versions)",
+        "it-IT": "S0undTV è un client alternativo per guardare le dirette Twitch, con chat ed emote BTTV, FFZ e 7TV, ricerca e riproduzione VOD, picture-in-picture, anteprima delle dirette, gestione dei canali seguiti e personalizzazione della chat. L'app offre un'esperienza senza pubblicità.",
+        "en-US": "S0undTV is an alternative Twitch client, with chat and BTTV, FFZ and 7TV emotes, VOD search and playback, picture-in-picture, live previews, followed-channel management and chat customization. The app provides an ad-free experience.",
     },
 }
 
@@ -261,16 +261,44 @@ def git_dates(path):
     stamp = int(path.stat().st_mtime)
     return stamp, stamp
 
+def add_platform_label(value, platform):
+    """Move any trailing version note before a consistent platform label."""
+    if isinstance(value, str):
+        text = value.strip()
+        version_note = None
+        match = re.search(r"\s*\(([^()]*)\)\s*$", text)
+        if match:
+            note = match.group(1).strip()
+            if re.search(r"(?i)\b(android tv|fire\s*os)\b", note):
+                text = text[:match.start()].rstrip()
+            elif re.search(r"(?i)\b(versione|version|stable|beta|stabile)\b", note):
+                version_note = note
+                text = text[:match.start()].rstrip()
+        text = re.sub(r"(?i)\s*[-–—:]?\s*(?:solo\s+)?(?:android tv|fire\s*os)(?:\s*(?:e|,|\+)\s*(?:android tv|fire\s*os))?\s*$", "", text).rstrip()
+        if version_note:
+            text += " - (" + version_note + ")"
+        return text + " (" + platform + ")"
+    if isinstance(value, dict):
+        return {locale: add_platform_label(text, platform) for locale, text in value.items()}
+    return value
+
+
 def main():
     if not INDEX.is_file():
         raise SystemExit("repo/index-v2.json is missing.")
     aapt = aapt_path()
     dates_by_package = {}
     apk_by_package = {}
+    platforms_by_package = {}
     for apk in sorted(REPO.glob("*.apk")):
         try:
             package = package_id(apk, aapt)
             apk_by_package.setdefault(package, apk)
+            platforms_by_package[package] = "Fire OS, Android TV"
+            if apk.name == "LM (ATV) - 1.0.4.apk" or apk.name == "tflix_v3.0.apk":
+                platforms_by_package[package] = "Android TV"
+            elif apk.name == "LM Mini v2.apk":
+                platforms_by_package[package] = "Fire OS 6, 7"
             if apk.name == "LM Mini v2.apk":
                 SUMMARIES[package] = {
                     "it-IT": "Gestisci il launcher predefinito su Fire OS 6 e 7.",
@@ -282,21 +310,21 @@ def main():
                 }
             if apk.name == "tflix_v3.0.apk":
                 SUMMARIES[package] = {
-                    "it-IT": "Sport in streaming. (Android TV)",
-                    "en-US": "Media app for video playback. (Android TV)",
+                    "it-IT": "Sport in streaming.",
+                    "en-US": "Media app for video playback.",
                 }
                 DESCRIPTIONS[package] = {
-                    "it-IT": "TFlix è un'app multimediale per accedere ai contenuti video disponibili tramite il servizio. (Android TV)",
-                    "en-US": "TFlix is a media app for accessing video content provided through its service. (Android TV)",
+                    "it-IT": "TFlix è un'app multimediale per accedere ai contenuti video disponibili tramite il servizio.",
+                    "en-US": "TFlix is a media app for accessing video content provided through its service.",
                 }
             elif apk.name == "TFLIX_v4.0_Premium_apkmb.com.apk":
                 SUMMARIES[package] = {
-                    "it-IT": "Sport in streaming. (Fire OS, Android TV)",
-                    "en-US": "Media app for video playback. (Fire OS, Android TV)",
+                    "it-IT": "Sport in streaming.",
+                    "en-US": "Media app for video playback.",
                 }
                 DESCRIPTIONS[package] = {
-                    "it-IT": "TFlix è un'app multimediale per accedere ai contenuti video disponibili tramite il servizio. (Fire OS, Android TV)",
-                    "en-US": "TFlix is a media app for accessing video content provided through its service. (Fire OS, Android TV)",
+                    "it-IT": "TFlix è un'app multimediale per accedere ai contenuti video disponibili tramite il servizio.",
+                    "en-US": "TFlix is a media app for accessing video content provided through its service.",
                 }
             source = INCOMING / apk.name
             added, updated = git_dates(source if source.is_file() else apk)
@@ -349,6 +377,10 @@ def main():
             if not has_localized_text(metadata.get("description")):
                 missing_fields.append("description")
             print(f"WARNING: {package}: app-specific {' and '.join(missing_fields)} unavailable; left unset.")
+
+        platform = platforms_by_package.get(package, "Fire OS, Android TV")
+        metadata["summary"] = add_platform_label(metadata.get("summary"), platform)
+        metadata["description"] = add_platform_label(metadata.get("description"), platform)
 
         author = google_play_author(package)
         if not author and package in apk_by_package:
