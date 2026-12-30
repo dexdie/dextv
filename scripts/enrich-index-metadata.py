@@ -288,41 +288,70 @@ def infer_platform(*values):
     return "Fire OS, Android TV"
 
 
+def normalize_punctuation(text):
+    """Remove invisible separators and whitespace immediately before punctuation."""
+    # Some metadata sources can contain non-breaking or zero-width separators.
+    text = text.replace("\u200b", "").replace("\u2060", "").replace("\ufeff", "")
+    return re.sub(r"\s+([.!?])", r"\1", text.strip())
+
+
+def extract_trailing_note(text):
+    """Separate a trailing parenthesized platform/version note from its text."""
+    match = re.search(r"\s*\(([^()]*)\)\s*$", text)
+    if not match:
+        return text, None
+
+    note = match.group(1).strip()
+    if re.search(r"(?i)\b(android tv|fire\s*os)\b", note):
+        return text[:match.start()].rstrip(), None
+    if re.search(r"(?i)\b(versione|version|stable|beta|stabile)\b", note):
+        return text[:match.start()].rstrip(), note
+    return text, None
+
+
+def remove_platform_mentions(text):
+    """Remove inline and trailing platform labels before adding the canonical suffix."""
+    platform_pattern = (
+        r"(?:android tv|fire\s*os(?:\s*\d+(?:\s*(?:e|,)\s*\d+)*)?)"
+    )
+    text = re.sub(
+        rf"(?i)\b(?:su|on|per|for)\s+{platform_pattern}", "", text
+    )
+    text = re.sub(rf"(?i)\bsolo\s+{platform_pattern}", "", text)
+    text = re.sub(
+        rf"(?i)\s*[-–—:]?\s*(?:solo\s+)?{platform_pattern}"
+        rf"(?:\s*(?:e|,|\+)\s*{platform_pattern})?\s*$",
+        "",
+        text,
+    )
+    return text.strip()
+
+
 def add_platform_label(value, platform):
-    """Normalize version notes and platform suffix punctuation."""
-    if isinstance(value, str):
-        text = re.sub(r"\s+([.!?])", r"\1", value.strip())
-        version_note = None
-        match = re.search(r"\s*\(([^()]*)\)\s*$", text)
-        if match:
-            note = match.group(1).strip()
-            if re.search(r"(?i)\b(android tv|fire\s*os)\b", note):
-                text = text[:match.start()].rstrip()
-            elif re.search(r"(?i)\b(versione|version|stable|beta|stabile)\b", note):
-                version_note = note
-                text = text[:match.start()].rstrip()
-
-        text = re.sub(r"(?i)\b(?:su|on|per|for)\s+(?:android tv|fire\s*os(?:\s*\d+(?:\s*(?:e|,)\s*\d+)*)?)", "", text)
-        text = re.sub(r"(?i)\bsolo\s+(?:android tv|fire\s*os(?:\s*\d+(?:\s*(?:e|,)\s*\d+)*)?)", "", text)
-        text = re.sub(r"(?i)\s*[-–—:]?\s*(?:solo\s+)?(?:android tv|fire\s*os(?:\s*\d+(?:\s*(?:e|,)\s*\d+)*)?)(?:\s*(?:e|,|\+)\s*(?:android tv|fire\s*os(?:\s*\d+(?:\s*(?:e|,)\s*\d+)*)?))?\s*$", "", text).rstrip()
-
-        if version_note:
-            # Move terminal punctuation after the version note: "TV. (Beta)" -> "TV - Beta."
-            had_period = text.endswith(".")
-            text = text.rstrip(".!? ")
-            text += " - " + version_note
-            if had_period:
-                text += "."
-
-        # Normalize again after all metadata transformations, including non-breaking spaces.
-        text = re.sub(r"[\s\u00a0]+([.!?])", r"\1", text)
-
-        if platform == "Fire OS, Android TV":
-            return text
-        return text + " (" + platform + ")"
+    """Apply version and platform labels with one consistent punctuation pass."""
     if isinstance(value, dict):
-        return {locale: add_platform_label(text, platform) for locale, text in value.items()}
-    return value
+        return {
+            locale: add_platform_label(text, platform)
+            for locale, text in value.items()
+        }
+    if not isinstance(value, str):
+        return value
+
+    text, version_note = extract_trailing_note(normalize_punctuation(value))
+    text = remove_platform_mentions(text)
+
+    if version_note:
+        # Keep the original terminal punctuation after the version note.
+        terminal_punctuation = text[-1] if text.endswith((".", "!", "?")) else ""
+        text = text.rstrip(".!? ")
+        text = f"{text} - {version_note}{terminal_punctuation}"
+
+    # Final normalization happens after every transformation and before suffixing.
+    text = normalize_punctuation(text)
+
+    if platform == "Fire OS, Android TV":
+        return text
+    return f"{text} ({platform})"
 
 def main():
     if not INDEX.is_file():
