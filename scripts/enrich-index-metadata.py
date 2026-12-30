@@ -267,12 +267,12 @@ def infer_platform(*values):
         for text in (value.values() if isinstance(value, dict) else [value])
         if isinstance(text, str)
     )
-    has_fire = re.search(r"(?i)fire\\s*os", combined) is not None
+    has_fire = re.search(r"(?i)fire\s*os", combined) is not None
     has_android_tv = re.search(r"(?i)android tv", combined) is not None
     if has_fire and has_android_tv:
         return "Fire OS, Android TV"
     if has_fire:
-        if re.search(r"(?i)fire\\s*os\\s*6\\s*(?:e|,)\\s*7", combined):
+        if re.search(r"(?i)fire\s*os\s*6\s*(?:e|,)\s*7", combined):
             return "Fire OS 6, 7"
         return "Fire OS"
     if has_android_tv:
@@ -293,8 +293,8 @@ def add_platform_label(value, platform):
             elif re.search(r"(?i)\b(versione|version|stable|beta|stabile)\b", note):
                 version_note = note
                 text = text[:match.start()].rstrip()
-        text = re.sub(r"(?i)\\b(?:su|on|per|for)\\s+(?:android tv|fire\\s*os(?:\\s*\\d+(?:\\s*(?:e|,)\\s*\\d+)*)?)", "", text)
-        text = re.sub(r"(?i)\\bsolo\\s+(?:android tv|fire\\s*os(?:\\s*\\d+(?:\\s*(?:e|,)\\s*\\d+)*)?)", "", text)
+        text = re.sub(r"(?i)\b(?:su|on|per|for)\s+(?:android tv|fire\s*os(?:\s*\d+(?:\s*(?:e|,)\s*\d+)*)?)", "", text)
+        text = re.sub(r"(?i)\bsolo\s+(?:android tv|fire\s*os(?:\s*\d+(?:\s*(?:e|,)\s*\d+)*)?)", "", text)
         text = re.sub(r"(?i)\s*[-–—:]?\s*(?:solo\s+)?(?:android tv|fire\s*os(?:\s*\d+(?:\s*(?:e|,)\s*\d+)*)?)(?:\s*(?:e|,|\+)\s*(?:android tv|fire\s*os(?:\s*\d+(?:\s*(?:e|,)\s*\d+)*)?))?\s*$", "", text).rstrip()
         if version_note:
             text += " - (" + version_note + ")"
