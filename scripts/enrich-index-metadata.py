@@ -293,18 +293,18 @@ def add_platform_label(value, platform):
     if isinstance(value, str):
         text = value.strip()
         version_note = None
-        match = re.search(r"\\s*\\(([^()]*)\\)\\s*$", text)
+        match = re.search(r"\s*\(([^()]*)\)\s*$", text)
         if match:
             note = match.group(1).strip()
-            if re.search(r"(?i)\\b(android tv|fire\\s*os)\\b", note):
+            if re.search(r"(?i)\b(android tv|fire\s*os)\b", note):
                 text = text[:match.start()].rstrip()
-            elif re.search(r"(?i)\\b(versione|version|stable|beta|stabile)\\b", note):
+            elif re.search(r"(?i)\b(versione|version|stable|beta|stabile)\b", note):
                 version_note = note
                 text = text[:match.start()].rstrip()
 
-        text = re.sub(r"(?i)\\b(?:su|on|per|for)\\s+(?:android tv|fire\\s*os(?:\\s*\\d+(?:\\s*(?:e|,)\\s*\\d+)*)?)", "", text)
-        text = re.sub(r"(?i)\\bsolo\\s+(?:android tv|fire\\s*os(?:\\s*\\d+(?:\\s*(?:e|,)\\s*\\d+)*)?)", "", text)
-        text = re.sub(r"(?i)\\s*[-–—:]?\\s*(?:solo\\s+)?(?:android tv|fire\\s*os(?:\\s*\\d+(?:\\s*(?:e|,)\\s*\\d+)*)?)(?:\\s*(?:e|,|\\+)\\s*(?:android tv|fire\\s*os(?:\\s*\\d+(?:\\s*(?:e|,)\\s*\\d+)*)?))?\\s*$", "", text).rstrip()
+        text = re.sub(r"(?i)\b(?:su|on|per|for)\s+(?:android tv|fire\s*os(?:\s*\d+(?:\s*(?:e|,)\s*\d+)*)?)", "", text)
+        text = re.sub(r"(?i)\bsolo\s+(?:android tv|fire\s*os(?:\s*\d+(?:\s*(?:e|,)\s*\d+)*)?)", "", text)
+        text = re.sub(r"(?i)\s*[-–—:]?\s*(?:solo\s+)?(?:android tv|fire\s*os(?:\s*\d+(?:\s*(?:e|,)\s*\d+)*)?)(?:\s*(?:e|,|\+)\s*(?:android tv|fire\s*os(?:\s*\d+(?:\s*(?:e|,)\s*\d+)*)?))?\s*$", "", text).rstrip()
 
         if version_note:
             # Move terminal punctuation after the version note: "TV. (Beta)" -> "TV - Beta."
