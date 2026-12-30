@@ -261,6 +261,25 @@ def git_dates(path):
     stamp = int(path.stat().st_mtime)
     return stamp, stamp
 
+def infer_platform(*values):
+    combined = " ".join(
+        text for value in values
+        for text in (value.values() if isinstance(value, dict) else [value])
+        if isinstance(text, str)
+    )
+    has_fire = re.search(r"(?i)fire\\s*os", combined) is not None
+    has_android_tv = re.search(r"(?i)android tv", combined) is not None
+    if has_fire and has_android_tv:
+        return "Fire OS, Android TV"
+    if has_fire:
+        if re.search(r"(?i)fire\\s*os\\s*6\\s*(?:e|,)\\s*7", combined):
+            return "Fire OS 6, 7"
+        return "Fire OS"
+    if has_android_tv:
+        return "Android TV"
+    return "Fire OS, Android TV"
+
+
 def add_platform_label(value, platform):
     """Move any trailing version note before a consistent platform label."""
     if isinstance(value, str):
@@ -274,6 +293,8 @@ def add_platform_label(value, platform):
             elif re.search(r"(?i)\b(versione|version|stable|beta|stabile)\b", note):
                 version_note = note
                 text = text[:match.start()].rstrip()
+        text = re.sub(r"(?i)\\b(?:su|on|per|for)\\s+(?:android tv|fire\\s*os(?:\\s*\\d+(?:\\s*(?:e|,)\\s*\\d+)*)?)", "", text)
+        text = re.sub(r"(?i)\\bsolo\\s+(?:android tv|fire\\s*os(?:\\s*\\d+(?:\\s*(?:e|,)\\s*\\d+)*)?)", "", text)
         text = re.sub(r"(?i)\s*[-–—:]?\s*(?:solo\s+)?(?:android tv|fire\s*os(?:\s*\d+(?:\s*(?:e|,)\s*\d+)*)?)(?:\s*(?:e|,|\+)\s*(?:android tv|fire\s*os(?:\s*\d+(?:\s*(?:e|,)\s*\d+)*)?))?\s*$", "", text).rstrip()
         if version_note:
             text += " - (" + version_note + ")"
@@ -294,7 +315,6 @@ def main():
         try:
             package = package_id(apk, aapt)
             apk_by_package.setdefault(package, apk)
-            platforms_by_package[package] = "Fire OS, Android TV"
             if apk.name == "LM (ATV) - 1.0.4.apk" or apk.name == "tflix_v3.0.apk":
                 platforms_by_package[package] = "Android TV"
             elif apk.name == "LM Mini v2.apk":
@@ -378,7 +398,7 @@ def main():
                 missing_fields.append("description")
             print(f"WARNING: {package}: app-specific {' and '.join(missing_fields)} unavailable; left unset.")
 
-        platform = platforms_by_package.get(package, "Fire OS, Android TV")
+        platform = platforms_by_package.get(package) or infer_platform(metadata.get("summary"), metadata.get("description"))
         metadata["summary"] = add_platform_label(metadata.get("summary"), platform)
         metadata["description"] = add_platform_label(metadata.get("description"), platform)
 
