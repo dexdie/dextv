@@ -990,6 +990,12 @@ jobs:
           play_icon_cache = {}
 
           def lookup_play_store_icon(package_name):
+              # Reuse successful lookups when missing-icon recovery and normal
+              # normalization request the same package in a single build.
+              cached = play_icon_cache.get(package_name)
+              if cached is not None:
+                  return cached
+
               # Search Google Play by the Android package ID, never by display name.
               # A missing/unavailable listing is a normal fallback condition.
               for language, country in (("it", "IT"), ("en", "US")):
@@ -1091,7 +1097,9 @@ jobs:
                               f"candidate {candidate_index + 1}/{len(image_candidates)}, "
                               f"content-type={content_type}); using live result"
                           )
-                          return data, f"Google Play ({package_name})"
+                          result = (data, f"Google Play ({package_name})")
+                          play_icon_cache[package_name] = result
+                          return result
                       except Exception as exc:
                           last_image_error = exc
                           print(
@@ -1135,7 +1143,15 @@ jobs:
                       )
               return apk_package_cache.get(package_name)
 
+          apk_icon_source_cache = {}
+
           def apk_icon_source(package_name):
+              # Reuse successful APK resolutions when the same package is processed
+              # more than once during missing-icon recovery and normalization.
+              cached = apk_icon_source_cache.get(package_name)
+              if cached is not None:
+                  return cached
+
               # APK is the only artwork source: resolve the package from its manifest,
               # then extract its declared launcher icon generically.
               # Generic adaptive-icon fallback for every package:
@@ -1429,10 +1445,12 @@ jobs:
                               f"for {package_name} from {apk_path.name}:{source}; "
                               f"original alpha/background preserved; APK left untouched"
                           )
-                          return (
+                          result = (
                               output.getvalue(),
                               f"{apk_path.name}:{source} (generic in-memory adaptive recovery)",
                           )
+                          apk_icon_source_cache[package_name] = result
+                          return result
                       print(
                           f"INFO {package_name}: manifest icon resource did not resolve "
                           f"to a standalone PNG/WebP; keeping the generic F-Droid extraction"
